@@ -23,3 +23,7 @@ Einstellungen im Hauptmenü → „Spieldaten teilen“ packt alle noch nicht ge
 `node tests/stehen.ts LEVEL` prüft, dass Stehenbleiben nicht gewinnt, `node tests/seiten.mjs ORDNER` klickt alle Menüseiten durch.
 `node tests/quote.ts LEVEL` (Siegquote der Testspieler), `node tests/spuren.ts` (jede Spur erreichbar), `node tests/touch.mjs ORDNER` (Bedienung).
 Nachladen: `javac -d /tmp/t android/java/de/funkenheer/spiel/Update.java tests/UpdateTest.java && java -cp /tmp/t de.funkenheer.spiel.UpdateTest`
+
+## Web-Fassung (iPhone)
+Liegt im Zweig `gh-pages` und läuft über GitHub Pages. Nach `node tools/version.mjs`: `node tools/netz.mjs ORDNER` erzeugt die Seite, der Inhalt kommt als einziger Commit nach `gh-pages`.
+Beim ersten Öffnen lädt die Seite das Spiel einmal in den Speicher des Geräts, danach startet es auch ohne Netz. Neue Versionen lädt sie selbst.

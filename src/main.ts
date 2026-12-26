@@ -326,7 +326,7 @@ let drag: { id: number; x: number } | null = null
 const keys = new Set<string>()
 const move = (px: number) => { game.targetX = Math.max(-game.limit, Math.min(game.limit, game.targetX + px * view.unitsPerPixel * CFG.steer.sensitivity)) }
 // Im Browser darf Ton erst nach der ersten Berührung starten, in der App sofort
-addEventListener('pointerup', () => snd.unlock(), { capture: true })
+for (const e of ['pointerup', 'touchend', 'click']) addEventListener(e, () => snd.unlock(), { capture: true }) // Safari zählt nur touchend und click
 canvas.addEventListener('pointerdown', e => { snd.unlock(); drag = { id: e.pointerId, x: e.clientX }; try { canvas.setPointerCapture(e.pointerId) } catch { /* egal */ } })
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse' && game.phase !== 'ready') { game.targetX = Math.max(-game.limit, Math.min(game.limit, (e.clientX - innerWidth / 2) * view.unitsPerPixel * 1.1)); return }
