@@ -96,6 +96,9 @@ for i, v in enumerate([('battlecry0', 'goblin-3', 'battlecry1', 'cute_09'), ('ba
 mix('kichern0', L('~laugh', 0), dur=1.6, drive=1, lo=160)
 mix('boing0', L('~bing_01_0', 0), dur=.4, drive=1, lo=100); mix('boing1', L('~bing_02', 0), dur=.4, drive=1, lo=100)
 for i, n in enumerate(['handleCoins', 'handleCoins2']): mix(f'geld{i}', L('~' + n, 0), dur=.6, drive=1, lo=150)
+# Kalimba (Grundton G4), im Spiel gestimmt: Belohnung am Tor, warm und holzig statt Glas und Scherben
+mix('kalimba0', L('~kalimba', 0, 0, 1, ab=.125, dur=.75, fade=.35, hi=3200, on=False), dur=.75, drive=1, lo=150)
+mix('wupp0', L('swoosh 8', 0, 0, 1.05, hi=1800, attack=.03), L('punch soft thud 8', -5, .02, 1.1), dur=.3, drive=1, lo=110)
 # Gesprochen, deutsch: Los geht's, Jawohl, Ich bin bereit, Fertig, Der Feind greift an
 for n, k in dict(los=12, jawohl=10, bereit=1, fertig=14, feind=16).items(): mix('wort-' + n, L(f'~wyrmsun_german-voice_{k:03d}', 0), dur=2, drive=1.1, lo=110)
 print(sum(os.path.getsize(f) for f in glob.glob(OUT + '/*.mp3')) // 1024, 'KB', len(glob.glob(OUT + '/*.mp3')))
