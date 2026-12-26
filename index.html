@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Heerbert</title><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e2a38"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Heerbert"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest">
+<style>html,body{height:100%;margin:0;background:#0e2a38;color:#fff3d8;font:18px/1.45 system-ui,sans-serif}body{display:grid;place-content:center;justify-items:center;gap:14px;padding:0 28px;text-align:center}img{width:120px;border-radius:27px}h1{font-size:38px;line-height:1;margin:0;color:#ffc42e}p{margin:0;max-width:330px}#b{width:min(300px,76vw);height:12px;border-radius:6px;background:#0a1f2b;overflow:hidden}#b i{display:block;height:100%;width:0;background:#ffc42e}button{font:700 18px system-ui,sans-serif;border:0;border-radius:16px;padding:14px 22px;background:#ffc42e;color:#4a2300}[hidden]{display:none!important}</style></head>
+<body><img src="icon-180.png" alt=""><h1>Heerbert</h1><p id="t" role="status">Einen Moment</p><div id="b" hidden><i></i></div><button id="k" hidden>Hier im Browser spielen</button>
+<script>(async () => {
+  const q = s => document.querySelector(s), t = q('#t'), b = q('#b'), V = 'rammbock-23-4ca580c2', G = 26080975, k = q('#k');
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  try {
+    if (!('serviceWorker' in navigator) || !('caches' in window)) throw Error('Bitte in Safari oder Chrome öffnen, nicht in einer anderen App und nicht im privaten Modus.');
+    if (!('DecompressionStream' in window)) throw Error('Dafür braucht es iOS 16.4 oder neuer.');
+    // Als Symbol auf dem Home-Bildschirm hat das Spiel seinen eigenen Speicher. Darum zuerst hinzufügen, dann laden
+    const da = (await caches.keys()).some(x => x.startsWith('rammbock-'));
+    if (iphone && !app && !da) { t.textContent = 'Tippe unten auf Teilen und dann auf „Zum Home-Bildschirm“. Je nach iPhone steckt Teilen hinter den drei Punkten. Danach startest du Heerbert über das Symbol, im Vollbild und mit sicherem Spielstand.'; k.hidden = false; await new Promise(r => k.onclick = r); k.hidden = true; }
+    await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
+    b.hidden = false; t.textContent = da ? 'Neue Version wird geladen' : 'Wird einmalig geladen, 26 MB'; const r = await fetch('spiel.bin?' + V); if (!r.ok) throw Error('Das Laden hat nicht geklappt. Bitte versuch es noch einmal.');
+    const S = r.body.getReader(), d = new Uint8Array(G); let n = 0; for (; ;) { const { done, value } = await S.read(); if (done) break; if (n + value.length > G) throw Error('Gerade kommt eine neue Version. Bitte lade die Seite in einer Minute neu.'); d.set(value, n); n += value.length; b.firstChild.style.width = n / G * 100 + '%'; }
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].map(x => x.toString(16).padStart(2, '0')).join(''); if (h !== '4ca580c261ed1612b97fe20f1fc9bd0a41b29cae9d37f0c5aaa2f31da5d3f25d') throw Error('Gerade kommt eine neue Version. Bitte lade die Seite in einer Minute neu.');
+    const html = await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), c = await caches.open(V);
+    await c.put('spiel', new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } })); for (const x of await caches.keys()) if (x.startsWith('rammbock-') && x !== V) await caches.delete(x); location.reload();
+  } catch (e) { t.textContent = e.message; b.hidden = true; }
+})()</script></body></html>
