@@ -1,0 +1,100 @@
+# Figuren unserer Welt aus den CC0-Modellen: Farben, Bögen, Köcher, Dornen
+from lib import *
+def P(*a): return [o for o in a]
+def hide(objs, names):
+    for o in list(objs):
+        if any(o.name.split('.')[0] == n for n in names): objs.remove(o); bpy.data.objects.remove(o)
+def rig(objs): return [o for o in objs if o.type == 'ARMATURE'][0]
+def bow(arm, wood, bone='handslot.l'):
+    pts = [(0, 0, .95), (0, -.12, .8), (0, .2, .42), (0, .28, 0), (0, .2, -.42), (0, -.12, -.8), (0, 0, -.95)]
+    b = tube(pts, [.02, .035, .055, .07, .055, .035, .02], wood); s = tube([(0, 0, .95), (0, -.02, 0), (0, 0, -.95)], [.012] * 3, mat('sehne', 0xfff6dd, .5, .6)); s.parent = b
+    return b
+def archer():
+    o, a = load(find('Rogue_Hooded.glb')); arm = rig(o); hide(o, ['1H_Crossbow', '2H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable'])
+    recolor(o, frm=.42, to=.515, width=.12, sat=1.2, val=1.35)
+    b = bow(arm, mat('bogen', 0xc9752b, .45)); attach(b, arm, 'handslot.l', (0, 0, 0), (0, 60, 0), 1.3)
+    q, _ = load(find('quiver.gltf')); r = [x for x in q if x.parent is None][0]; attach(r, arm, 'chest', (.05, .1, -.5), (0, 0, -32), 1.15)
+    cr = mat('creme', 0xfff0cf, .8); t = mesh_obj('torus', cr, major_radius=.43, minor_radius=.085, major_segments=24, minor_segments=8); attach(t, arm, 'chest', (0, .37, 0), (90, 0, 0))
+    return arm, a, o
+def captain():
+    o, a = load(find('Mage.glb')); arm = rig(o); hide(o, ['1H_Wand', 'Spellbook', 'Spellbook_open', '2H_Staff'])
+    hide(o, ['Mage_Hat'])
+    o2 = [x for x in o if x.name.startswith('Mage')]
+    recolor(o2, frm=.66, to=.125, width=.12, sat=2.1, val=2.0); recolor(o2, frm=.93, to=.515, width=.09, sat=1.15, val=1.25)
+    w, g = mat('stab', 0x6b4128, .6), mat('gold', 0xffc23a, .3, metal=.8); st = tube([(0, 0, -1.1), (0, 0, .3), (0, 0, 1.9)], [.05, .05, .055], w); attach(st, arm, 'chest', (-.95, -.1, .15), (-90, 0, 14))
+    hr = mat('haar', 0xb8381a, .5, col2=0xe8622a, noise=.25, noise_scale=4); hd = [x for x in o if 'Head' in x.name][0]; bb = [Vector(c) for c in hd.bound_box]; print('Kopf', [round(v, 2) for v in (*bb[0], *bb[6])])
+    k = mesh_obj('uv_sphere', hr, segments=28, ring_count=16, radius=.6); attach(k, arm, 'head', (0, .5, -.1)); k.scale = (1.03, .98, 1.0)
+    for q in [((0, .75, -.6), (.05, .55, -1.0), (.0, .0, -1.05), (.1, -.55, -.8)), ((.2, .5, -.6), (.32, .2, -.85), (.25, -.3, -.75), (.3, -.5, -.7)), ((-.2, .5, -.6), (-.3, .2, -.85), (-.22, -.3, -.78), (-.2, -.6, -.7))]: t = tube(q, [.2, .24, .19, .03], hr); attach(t, arm, 'head')
+    t = mesh_obj('torus', g, major_radius=.61, minor_radius=.06, major_segments=28, minor_segments=8); attach(t, arm, 'head', (0, .66, -.09), (90, 0, 0))
+    for i in range(7): w7 = i / 7 * 6.283; c = mesh_obj('cone', g, vertices=5, radius1=.09, radius2=0, depth=.3); attach(c, arm, 'head', (math.sin(w7) * .61, .83, -.09 + math.cos(w7) * .61), (-90, 0, 0))
+    hk = tube([(0, 0, 1.85), (0, -.05, 2.2), (0, -.45, 2.2), (0, -.5, 1.95)], [.05, .05, .045, .03], g); hk.parent = st
+    for z, r1, h in [(1.92, .2, .16), (1.36, .22, .08)]: c = mesh_obj('cone', g, vertices=6, radius1=r1, radius2=.06 if h > .1 else r1, depth=h); c.parent = st; c.location = (0, -.5, z)
+    l = mesh_obj('cylinder', mat('licht', 0xffb52e, .5, 9), vertices=6, radius=.15, depth=.42); l.parent = st; l.location = (0, -.5, 1.62)
+    return arm, a, o
+def horns(arm, m, spec, bone='head'):
+    for (p, q, r, w) in spec:
+        t = tube([p, q, r], [w, w * .75, .012], m); attach(t, arm, bone)
+THORN = [((.38, .5, 0), (.7, .62, 0), (.86, 1.05, .1), .13), ((-.38, .5, 0), (-.7, .62, 0), (-.86, 1.05, .1), .13)]
+def grunt(v):
+    f = ['Skeleton_Minion.glb', 'Skeleton_Rogue.glb', 'Skeleton_Warrior.glb'][v]
+    o, a = load(find(f)); arm = rig(o); bone = mat('horn', 0xf3dfb4, .5, col2=0xd9b27a, noise_scale=3)
+    if v == 0:
+        cl = [x for x in o if 'Cloak' in x.name or 'Body' in x.name]
+        for x in cl: x.material_slots[0].material = x.material_slots[0].material.copy() if x is cl[0] else cl[0].material_slots[0].material
+        recolor(cl, frm=.05, to=-.012, width=.045, sat=1.4, val=.8)
+    else: recolor(o, frm=.95, to=.975, width=.08, sat=1.25, val=1.3)
+    if v < 2: horns(arm, bone, THORN)
+    w = find(['Skeleton_Blade.gltf', 'Skeleton_Axe.gltf', 'Skeleton_Blade.gltf'][v]); q, _ = load(w); r = [x for x in q if x.parent is None][0]; attach(r, arm, 'handslot.r')
+    if v != 1: q, _ = load(find('Skeleton_Shield_Small_A.gltf')); r = [x for x in q if x.parent is None][0]; attach(r, arm, 'handslot.l')
+    return arm, a, o
+def brute():
+    o, a = load(find('Skeleton_Warrior.glb')); arm = rig(o); bone = mat('horn', 0xf3dfb4, .5, col2=0xd9b27a, noise_scale=3); recolor(o, frm=.95, to=.94, width=.08, sat=1.2, val=1.1)
+    q, _ = load(find('axe_2handed.gltf')); r = [x for x in q if x.parent is None][0]; attach(r, arm, 'handslot.r', scale=1.15)
+    iron = mat('eisen', 0x6d6580, .4, metal=.6, col2=0x4d4560, noise=.2)
+    for s in (-1, 1):
+        k = mesh_obj('uv_sphere', iron, segments=20, ring_count=10, radius=.42); attach(k, arm, 'chest', (s * .52, .3, 0)); k.scale = (1, .8, 1)
+        for i, (x, y, z) in enumerate([(.25, .35, 0), (.42, .1, .1), (.05, .42, -.1)]):
+            t = tube([(s * (.5 + x * .6), .3 + y * .6, z), (s * (.5 + x * 1.5), .3 + y * 1.5, z), (s * (.5 + x * 2.2), .3 + y * 2.3, z)], [.09, .06, .01], bone); attach(t, arm, 'chest')
+    return arm, a, o
+def gear(name, arm, bone, **kw):
+    q, _ = load(find(name)); r = [x for x in q if x.parent is None][0]; attach(r, arm, bone, **kw); return r
+def plume(arm, m, pts, r=(.05, .13, .12, .02)): t = tube(pts, r, m); attach(t, arm, 'head'); return t
+def paint(o, name, m):
+    for x in o:
+        if x.name.startswith(name): x.data.materials.clear(); x.data.materials.append(m)
+def swordsman():
+    o, a = load(find('Barbarian.glb')); arm = rig(o); hide(o, ['1H_Axe', '1H_Axe_Offhand', '2H_Axe', 'Mug', 'Barbarian_Round_Shield', 'Barbarian_Hat'])
+    paint(o, 'Barbarian_Cape', mat('umhang', 0x0f97a8, .75, col2=0x0b7d92, noise=.2)); hr = mat('blond', 0xe0912c, .6, col2=0xf6c25a, noise=.3, noise_scale=5); k = mesh_obj('uv_sphere', hr, segments=24, ring_count=12, radius=.57); attach(k, arm, 'head', (0, .56, -.08)); k.scale = (1, .95, 1)
+    gear('sword_2handed_color.gltf', arm, 'handslot.r', scale=1.15)
+    cloth = mat('tuch', 0x12a4b4, .7); t = mesh_obj('torus', cloth, major_radius=.56, minor_radius=.1, major_segments=28, minor_segments=8); attach(t, arm, 'head', (0, .5, -.03), (84, 0, 0))
+    for s in (-1, 1): k = tube([(s * .05, .5, -.6), (s * .18, .4, -.95), (s * .3, .05, -1.1)], [.09, .1, .02], cloth); attach(k, arm, 'head')
+    return arm, a, o
+def knight():
+    o, a = load(find('Knight.glb')); arm = rig(o); hide(o, ['1H_Sword_Offhand', '2H_Sword', 'Badge_Shield', 'Round_Shield', 'Spike_Shield'])
+    recolor([x for x in o if x.type == 'MESH'], frm=.0, to=.515, width=.09, sat=1.15, val=1.25)
+    paint(o, 'Knight_Cape', mat('umhang', 0x0f97a8, .75, col2=0x0b7d92, noise=.2))
+    fe = mat('feder', 0x16b6c4, .6, col2=0x0f8fa5, noise=.3, noise_scale=5); plume(arm, fe, [(0, 1.0, .3), (0, 1.45, .1), (0, 1.35, -.5), (0, .8, -.95)], (.08, .17, .18, .03))
+    return arm, a, o
+def mage():
+    o, a = load(find('Mage.glb')); arm = rig(o); hide(o, ['1H_Wand', 'Spellbook', 'Spellbook_open', '2H_Staff'])
+    m = [x for x in o if x.type == 'MESH']; recolor(m, frm=.75, to=.63, width=.12, sat=1.25, val=1.25); recolor(m, frm=.93, to=.515, width=.09, sat=1.15, val=1.25)
+    st = gear('staff.gltf', arm, 'handslot.r'); k = mesh_obj('uv_sphere', mat('kugel', 0x46d8ff, .3, 6), segments=16, ring_count=8, radius=.2); k.parent = st; k.location = (0, 0, 1.25)
+    return arm, a, o
+def shieldman():
+    o, a = load(find('Skeleton_Warrior.glb')); arm = rig(o); recolor([x for x in o if x.type == 'MESH'], frm=.95, to=.975, width=.08, sat=1.3, val=1.3)
+    r = gear('Skeleton_Shield_Large_A.gltf', arm, 'handslot.l', scale=1.35); gear('Skeleton_Axe.gltf', arm, 'handslot.r'); paint([x for x in bpy.data.objects if x.type == 'MESH' and 'Shield' in x.name], '', mat('schild', 0xa3121f, .45, col2=0xd8323a, noise=.3, noise_scale=3)); b = mesh_obj('uv_sphere', mat('buckel', 0xffc23a, .3, metal=.8), segments=16, ring_count=8, radius=.22); b.parent = r; b.location = (0, .0, .22); return arm, a, o
+def runner():
+    o, a = load(find('Skeleton_Minion.glb')); arm = rig(o); ye = mat('gift', 0xffb400, .5, 1.2); horns(arm, ye, THORN); recolor([x for x in o if 'Cloak' in x.name], frm=.05, to=.13, width=.06, sat=1.8, val=1.6)
+    k = mesh_obj('uv_sphere', mat('schopf', 0xff8a12, .6, .5), segments=16, ring_count=8, radius=.5); attach(k, arm, 'head', (0, .75, -.1)); k.scale = (.75, .5, .9)
+    for s in 'lr': gear('Skeleton_Blade.gltf', arm, 'handslot.' + s, scale=.8)
+    return arm, a, o
+def shaman():
+    o, a = load(find('Skeleton_Mage.glb')); arm = rig(o); recolor([x for x in o if x.type == 'MESH' and ('Hat' in x.name or 'Body' in x.name)], sat=1.7, val=1.35, frm=None)
+    st = gear('Skeleton_Staff.gltf', arm, 'handslot.r', scale=1.2); k = mesh_obj('uv_sphere', mat('fluch', 0xb43cff, .3, 7), segments=16, ring_count=8, radius=.26); k.parent = st; k.location = (0, 0, 1.3); return arm, a, o
+def king():
+    arm, a, o = brute(); g = mat('krone', 0xffc23a, .3, metal=.8); t = mesh_obj('torus', g, major_radius=.6, minor_radius=.08, major_segments=28, minor_segments=8); attach(t, arm, 'head', (0, .95, 0), (90, 0, 0))
+    for i in range(8): w7 = i / 8 * 6.283; c = mesh_obj('cone', g, vertices=5, radius1=.13, radius2=0, depth=.55); attach(c, arm, 'head', (math.sin(w7) * .6, 1.2, math.cos(w7) * .6), (-90, 0, 0))
+    em = mat('kglut', 0xff4a12, .4, 5)
+    for s in (-1, 1): e = mesh_obj('uv_sphere', em, segments=10, ring_count=6, radius=.1); attach(e, arm, 'head', (s * .2, .42, .53))
+    cp = mat('mantel', 0x7a0f1e, .7, col2=0x4d0a1c, noise=.3, noise_scale=3); m = mesh_obj('cube', cp, size=1); attach(m, arm, 'chest', (0, -.45, -.5), (12, 0, 0)); m.scale = (1.5, 1.9, .1); md = m.modifiers.new('b', 'BEVEL'); md.width = .04
+    return arm, a, o

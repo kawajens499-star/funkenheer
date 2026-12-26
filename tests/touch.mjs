@@ -1,0 +1,20 @@
+// Echte Touch-Bedienung am Handyformat: Karte → Lauf → Niederlage → Neustart → Sieg → Rune → Truppe aufwerten → Neuladen
+import { createRequire } from 'module'; import { execSync } from 'child_process'
+const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const p = await b.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }); const errs = []; p.on('pageerror', e => errs.push(String(e)))
+const url = 'file://' + new URL('../dist/index.html', import.meta.url).pathname + '?test', load = async () => { await p.goto(url); await p.waitForFunction(() => window.ready, null, { timeout: 60000 }); await p.waitForTimeout(1200) }
+await load(); await p.screenshot({ path: process.argv[2] + '/t-karte.png' })
+await p.tap('#play'); await p.waitForFunction(() => G.game.phase === 'run')
+const c = await p.context().newCDPSession(p), T = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 450 }] })
+await T('touchStart', 180); for (let x = 180; x <= 260; x += 10) await T('touchMove', x)
+console.log('nach Wisch:', await p.evaluate(() => [G.game.phase, G.game.targetX.toFixed(2)])); await T('touchEnd')
+await p.evaluate(() => { G.game.lose(9999, 0, G.game.dist) }); let t = Date.now(); await p.waitForSelector('#end.on'); console.log('Endbild nach ms', Date.now() - t, await p.textContent('#et'), await p.textContent('#loot'))
+await p.waitForTimeout(500); await p.screenshot({ path: process.argv[2] + '/t-ende.png' }); t = Date.now(); await p.tap('#again'); await p.waitForFunction(() => G.game.phase === 'run'); console.log('läuft wieder nach ms', Date.now() - t, await p.evaluate(() => G.game.count))
+await p.evaluate(() => { const g = G.game; g.gain(200); g.phase = 'win'; g.time = 70; g.emit('win', 0, g.dist, g.count) }); await p.waitForSelector('#end.on', { timeout: 15000 }); await p.waitForTimeout(900); await p.screenshot({ path: process.argv[2] + '/t-sieg.png' }); console.log(await p.textContent('#et'), await p.textContent('#loot'), await p.textContent('#again'))
+await p.tap('#again'); await p.waitForSelector('#runes.on'); await p.waitForTimeout(300); await p.tap('#runes button >> nth=1'); await p.waitForSelector('#menu.on'); console.log('Runen', await p.evaluate(() => JSON.stringify(G.save.runes)), 'Level', await p.evaluate(() => G.save.cur))
+await p.waitForTimeout(300); await p.tap('#squad [data-t]'); await p.waitForSelector('#troops.on'); await p.waitForTimeout(300); await p.tap('#tabs button >> nth=1'); await p.tap('[data-pick=sword]'); await p.tap('[data-buy=sword]:enabled', { timeout: 3000 }); console.log('Trupp', await p.evaluate(() => JSON.stringify([G.save.squad, G.save.lv, G.save.coins])))
+const before = await p.evaluate(() => JSON.stringify(G.save)); await load(); console.log('nach Neuladen gleich:', before === await p.evaluate(() => JSON.stringify(G.save)))
+await p.tap('#play'); await p.waitForFunction(() => G.game.phase === 'run'); console.log('Einheiten', await p.evaluate(() => G.game.units.map(u => u.kind).join(' ')))
+console.log('Logik ms/Bild volle Armee:', await p.evaluate(() => { window.requestAnimationFrame = () => 0; const g = G.game; g.reset(G.levelOf(9), { squad: ['mage', 'sword'], lv: { bow: 8, sword: 8, knight: 8, mage: 8 }, camp: 8, runes: {} }); g.start(); g.gain(300); let m = 0, n = 0, s = 0, k = 0; while (g.phase === 'run') { g.count = 300; const a = performance.now(); g.step(1 / 60); const d = performance.now() - a; s += d; k++; m = Math.max(m, d); n = Math.max(n, g.units.length + g.enemies.length) } return `Ø ${(s / k).toFixed(2)}, max ${m.toFixed(1)}, Figuren bis ${n}` }))
+console.log('Fehler:', errs); await b.close()
