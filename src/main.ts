@@ -3,6 +3,7 @@ declare const __V__: number // Versionsnummer aus app/version.json, eingesetzt b
 import { CFG, META, RUNES, RUNEN_AB, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
 import { FELD, bau, levelFor, zaeher } from './hand.ts'
 import { ANZAHL, JE_ORT, ORTE, ortVon } from './feldzug.ts'
+import { grenzen, sterne } from './sterne.ts'
 import { ZIELE, fuellen, type Ziel } from './ziele.ts'
 import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen, urteil } from './protokoll.ts'
 import karteUrl from './gfx/karte.webp'
@@ -14,9 +15,11 @@ import { Sound } from './audio.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 // ── Spielstand ── bleibt auf dem Gerät. stars[n-1] = Sterne je Level, frei = Truppen aus dem alten Feldzug, mit = Überlebende fürs nächste Level, neu = noch zu zeigende Neuheiten
-const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
+const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, sr: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
 const save = leer()
 try { const old = JSON.parse(localStorage.getItem('funkenheer.v2') ?? 'null') ?? (({ muted, fps }) => ({ muted: !!muted, fps: !!fps }))(JSON.parse(localStorage.getItem('funkenheer.v1') ?? '{}')); Object.assign(save, old); save.lv = { ...newMeta().lv, ...save.lv }; save.squad = save.squad.filter(k => k in TROOPS); if (!save.squad.length) save.squad = ['bow']; save.ziele = save.ziele.filter(z => z.id in ZIELE)
+  // Ab Version 6 zählen Treffer statt Heeresgröße: geschaffte Level bleiben geschafft, der zweite und dritte Stern sind neu zu holen
+  if (save.sr !== 6) { if (save.stars.some(x => x > 1)) { save.stars = save.stars.map(x => Math.min(1, x)); save.neu.push('sterne') } save.sr = 6 }
   // Umstieg auf den Feldzug mit sechs Orten: Truppen, Stufen und Münzen bleiben. Runen gibt es neu der Reihe nach, die alten werden ausgezahlt
   if (save.fz !== 3) { let d = 0; while (save.stars[d]) d++; if (d) { save.frei = (['knight', 'mage'] as TroopId[]).filter((_, i) => d >= [3, 6][i]); save.coins += 100 * Object.values(save.runes).reduce((a, b) => a + (b ?? 0), 0); save.neu = ['feldzug'] } else save.neu = []; save.runes = {}; save.aktiv = []; save.stars = []; save.sk = []; save.cur = 1; save.stufe = 0; delete (save as { owed?: number }).owed; save.fz = 3 }
 } catch { /* ohne Speicher spielbar */ }
@@ -90,6 +93,7 @@ game.emit = (e, x, f, n, ref) => {
       else if (!(String(ref) in TROOPS)) { fx.puffKill(x, -f); view.shake(.03) } else fx.smoke(x, .5, -f, 1, .8, 0x9adbe0, .6, 1.4, .5)
       break }
     case 'spawn': fx.spawn(x, -f); break
+    case 'patzer': zeigeSterne(true); break
     case 'lose': hurtV = Math.min(.75, hurtV + .05 + n / 60); view.shake(Math.min(.35, .05 + n / 90)); pop = -1; lostSum += n; if (n > 4) buzz(25); break
     case 'gain': pop = 1; fx.wave(x, -f, 2.6, 0x6fe8ff, .45); fx.light(x, -f, 9, 0x3fd0ff, .5, .8); break
     case 'gateGood': { const p = ref as Panel, w = p.x1 - p.x0, c = p.def.op === 'mul' ? 0xa86bff : p.def.op === 'weapon' ? 0xffb43a : 0x46cfff
@@ -122,6 +126,14 @@ game.emit = (e, x, f, n, ref) => {
 const flashEl = $('#flash'); let flashV = 0
 function flash(v: number, c: string) { if (v < flashV) return; flashV = v; flashEl.style.background = c }
 
+// ── Sterne im Lauf ── drei Sterne unter der Pause-Taste. Wer zu oft getroffen wird, sieht sofort, dass einer weg ist
+const jetztEl = $('#jetzt'); let jetztN = 3
+function zeigeSterne(patz = false) {
+  jetztEl.hidden = tagLauf; const n = sterne(game.level, game.patzer), [zwei, drei] = grenzen(game.level), rest = (n > 2 ? drei : zwei) - game.patzer
+  jetztEl.innerHTML = `<div class="stars">${starRow(n)}</div>${n > 1 ? `<small>${rest ? `noch ${rest}` : 'letzter'}</small>` : ''}`
+  if (patz) { jetztEl.classList.remove('weg', 'zuck'); void jetztEl.offsetWidth; jetztEl.classList.add(n < jetztN ? 'weg' : 'zuck'); if (n < jetztN && !tagLauf) snd.play('sternWeg') } jetztN = n
+}
+
 // ── Ablauf ── Start → Level → Ende → Rune → Start
 const sheet = (id: string, on: boolean) => $('#' + id).classList.toggle('on', on)
 const img = import.meta.glob('./gfx/{port,icon,rune}-*.webp', { eager: true, import: 'default' }) as Record<string, string>
@@ -136,14 +148,16 @@ const mitN = () => !tagLauf && save.mit.n === save.cur ? save.mit.k : 0
 const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.map(r => [r, 1])) })
 function reset() {
   paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur), L = { ...L0, mit: mitN() }
-  game.reset(L, meta); view.squad = save.squad; view.reset(); view.setMood(L.mood, L.bossAt, L.tor); view.strecke(L); void view.setPlace(L.place ?? 'damm'); ended = false; endTimer = 0; slowmo = freeze = 0; shown = game.count; hurtV = 0; lostSum = 0; drag = null; gross = 0
+  game.reset(L, meta); view.squad = save.squad; view.reset(); view.setMood(L.mood, L.bossAt, L.tor); view.strecke(L); void view.setPlace(L.place ?? 'damm'); ended = false; jetztN = 3; zeigeSterne(); endTimer = 0; slowmo = freeze = 0; shown = game.count; hurtV = 0; lostSum = 0; drag = null; gross = 0
   for (const f of floats) f.t = 9
-  for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.mood = 'off'
+  for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.musikstueck = null
 }
-function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.mood = 'march'; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
+function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.play('los'); snd.leise(false); snd.musikstueck = ortNr() % 2 ? 'gasthof' : 'marsch'; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
 /** Vorne = das erste Level, das noch nicht geschafft ist. Startbild und „Los!“ zeigen immer darauf, ältere Level spielt man über die Karte */
 const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { save.cur = vorne(); save.stufe = 0; store() } }
-function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true }
+function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true; snd.leise(false); snd.musikstueck = 'lager' }
+/** Zwei Marschstücke wechseln sich von Ort zu Ort ab */
+const ortNr = () => Math.floor((save.cur - 1) / JE_ORT)
 // ── Aufträge ──
 let gross = 0
 const melde: string[] = []
@@ -155,7 +169,7 @@ function zaehle(id: string, n = 1) {
 function zahle() { melde.length = 0; save.ziele = save.ziele.filter(z => { if (z.ist < z.soll) return true; save.coins += z.lohn; save.fertig[z.id] = (save.fertig[z.id] ?? 0) + 1; melde.push(`${ZIELE[z.id].text(z.soll)}: +${z.lohn}`); return false }); fuellen(save.ziele, save.fertig) }
 function finish() {
   ended = true; sheet('hint', false); const win = game.phase === 'win', n = save.cur, L = game.level, first = win && !tagLauf && !save.stars[n - 1], b = game.boss, sk = tagLauf ? 0 : save.stufe
-  const stars = win ? 1 + (game.count >= L.par * .7 ? 1 : 0) + (game.count >= L.par * 1.15 ? 1 : 0) : 0, had = tagLauf ? 3 : save.stars[n - 1] ?? 0, wert = tagLauf ? 12 : n
+  const stars = win ? sterne(L, game.patzer) : 0, had = tagLauf ? 3 : save.stars[n - 1] ?? 0, wert = tagLauf ? 12 : n
   const way = b ? .6 + .4 * (1 - b.hp / b.max) : .6 * game.dist / L.bossAt, tag1 = tagLauf && win && save.tag.sieg !== heute(), sk1 = win && sk > (save.sk[n - 1] ?? 0)
   const coins = Math.max(3, Math.round(((win ? META.win(wert) * (first ? 1 : META.repeat) * (1 + .5 * sk) + Math.max(0, stars - had) * META.star : META.win(wert) * META.failShare * way) + (tag1 ? 150 : 0) + (sk1 ? 60 * sk : 0))))
   if (win) { zaehle('stern', Math.max(0, stars - had)); if (!game.lost.gate) zaehle('rein') } zaehle('gross', gross); ende(game)
@@ -168,16 +182,17 @@ function finish() {
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
   $('#et').textContent = !win ? 'Gefallen' : L.tor && !tagLauf ? 'Erobert!' : 'Sieg!'; tat(win ? 'sieg' : 'gefallen', tagLauf ? 'tag' : n)
-  $('#es').textContent = win ? `${game.count} Leute übrig` : b ? b.kind === 'horde' ? `Nur noch ${b.hp} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
+  $('#es').textContent = win ? `${game.count} Leute übrig${tagLauf ? '' : `, ${trefferText(game.patzer)}`}` : b ? b.kind === 'horde' ? `Nur noch ${b.hp} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
   $('#stars').innerHTML = win && !tagLauf ? starRow(stars) : ''
   const two = first && done() === META.secondSlot, mit = win && !tagLauf && save.mit.n === n + 1 ? save.mit.k : 0
-  $('#loot').innerHTML = `<b>${ico('muenze')}+${coins}</b>${two ? 'Du kannst jetzt zwei Truppen mitnehmen' : mit && first ? `${mit} Überlebende ziehen mit ins nächste Level` : tagLauf && win ? `Bester Lauf heute: ${save.tag.best} Leute` : sk1 ? `Schädelstufe ${sk} geschafft` : win && stars < 3 ? `Drei Sterne ab ${Math.ceil(L.par * 1.15)} Leuten` : ''}`
-  const L0 = (Object.entries(game.lost) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0]; $('#tip').hidden = win || !L0; if (!win && L0) $('#tip').innerHTML = `<b>${WHY[L0[0]][0]}: ${Math.round(L0[1])} Leute verloren</b>${WHY[L0[0]][1]}`
+  $('#loot').innerHTML = `<b>${ico('muenze')}+${coins}</b>${two ? 'Du kannst jetzt zwei Truppen mitnehmen' : mit && first ? `${mit} Überlebende ziehen mit ins nächste Level` : tagLauf && win ? `Bester Lauf heute: ${save.tag.best} Leute` : sk1 ? `Schädelstufe ${sk} geschafft` : ''}`
+  const L0 = (Object.entries(game.lost) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0]; $('#tip').hidden = win ? tagLauf || stars > 2 : !L0; if (win) { const F = (Object.entries(game.fehler) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0], [zwei, drei] = grenzen(L); if (F) $('#tip').innerHTML = `<b>${stars < 2 ? `Zwei Sterne: höchstens ${zwei} Treffer` : `Drei Sterne: höchstens ${drei} Treffer`}</b>Am meisten getroffen: ${WHY[F[0]][0]}. ${WHY[F[0]][1]}` } if (!win && L0) $('#tip').innerHTML = `<b>${WHY[L0[0]][0]}: ${Math.round(L0[1])} Leute verloren</b>${WHY[L0[0]][1]}`
   $('#ez').innerHTML = melde.map(m => `<div>${m}</div>`).join(''); for (const b of document.querySelectorAll('#urteil button')) b.classList.remove('an')
-  $('#again').textContent = win ? 'Weiter' : 'Nochmal'; $('#toTroops').classList.toggle('neu', canBuy() || two); sheet('end', true); snd.mood = 'off'
+  $('#again').textContent = win ? 'Weiter' : 'Nochmal'; $('#toTroops').classList.toggle('neu', canBuy() || two); sheet('end', true); snd.musikstueck = null
 }
 const price = (l: number, list: number[]) => l >= META.maxLevel ? 0 : list[l - 1]
 const canBuy = () => (['camp', ...TROOP_IDS] as Wer[]).some(kann)
+const trefferText = (n: number) => n ? `${n} Treffer kassiert` : 'kein einziger Treffer'
 const starRow = (n: number) => [1, 2, 3].map(i => `<svg class="${i <= n ? 'y' : ''}" viewBox="0 0 24 24"><path d="M12 2l3 6.500 7 .9-5.200 4.900 1.400 7L12 17.900l-6.200 3.400 1.400-7L2 9.400l7-.9z"/></svg>`).join('')
 const WHY: Record<Cause, [string, string]> = {
   foe: ['Gegner', 'Deine Armee war zu klein. Nimm am Anfang die Tore, die am meisten bringen.'], gate: ['Rote Tore', 'Halbiert wird die ganze Armee. Früh auf die andere Seite.'], saw: ['Sägen', 'Warte, bis das Blatt zur Seite fährt, dann dahinter vorbei.'], rock: ['Felsen', 'Die rote Spur zeigt, wo der Felsen rollt.'], fire: ['Feuerroste', 'Sie glühen kurz vor, bevor sie brennen.'],
@@ -204,9 +219,8 @@ const stufen = (n: number) => { const m = maxStufe(n); return m ? `<button class
 function drawHome() {
   const n = save.cur, l = levelOf(n), d = done()
   $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = vorschau(l) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}</span>`).join('')
-  const bild = (k: TroopId | undefined, wo: string) => k ? `<button class="${wo}" data-s="lager" aria-label="${TROOPS[k].name}"><img src="${pic(k)}" alt=""></button>` : ''
-  $('#squad').innerHTML = `<i class="schein"></i>${bild(save.squad[0], 'links')}${bild(save.squad[1], 'rechts')}<button class="held" data-s="lager" aria-label="Hauptmann"><img src="${pic('held')}" alt=""></button>` + (save.squad.length < 2 && zwei() ? '<button class="leer neu" data-s="lager">Zweite Truppe wählen</button>' : '')
-  $('#fuss [data-s=lager]').classList.toggle('neu', canBuy()); $('#tag').hidden = d < 2; $('#tag').classList.toggle('neu', save.tag.sieg !== heute()); $('#extra [data-s=ziele]').classList.toggle('neu', false)
+  $('#squad').innerHTML = `<i class="kegel"></i><i class="boden"></i><button class="held" data-s="lager" aria-label="Hauptmann, zu den Truppen"><img src="${pic('held')}" alt=""></button><i class="staub"></i>`
+  $('#fuss [data-s=lager]').classList.toggle('neu', canBuy() || (save.squad.length < 2 && zwei())); $('#tag').hidden = d < 2; $('#tag').classList.toggle('neu', save.tag.sieg !== heute()); $('#extra [data-s=ziele]').classList.toggle('neu', false)
 }
 const wechsle = () => { save.stufe = (save.stufe + 1) % (maxStufe(save.cur) + 1); store(); snd.play('ui') }
 $('#play').addEventListener('click', () => { snd.unlock(); reset(); begin() })
@@ -223,7 +237,7 @@ const kann = (k: Wer) => { const p = preis(k); return (k === 'camp' || open(k)) 
 /** Übersicht: wer da ist und wer mitkommt. Verbessert wird auf der Seite der Truppe */
 function drawLager() {
   const karte = (k: Wer) => { const ok = k === 'camp' || open(k), da = k !== 'camp' && save.squad.includes(k); return `<button class="wer${ok ? '' : ' zu'}${da ? ' da' : ''}${kann(k) ? ' neu' : ''}${k === 'camp' ? ' chef' : ''}" data-wer="${k}" style="--c:${FARBE[k]}"><img src="${pic(k)}" alt=""><span><b>${k === 'camp' ? 'Hauptmann' : TROOPS[k].name}</b><small>${ok ? `Stufe ${stufeVon(k)}` : `Nach Level ${TROOPS[k as TroopId].unlock}`}</small></span>${da ? '<em>dabei</em>' : ''}</button>` }
-  $('#lager .roll').innerHTML = `<div class="werte">${(['camp', ...TROOP_IDS] as Wer[]).map(karte).join('')}</div>` + runenTeil()
+  $('#lager .roll').innerHTML = `${zwei() ? `<p>${save.squad.length < 2 ? 'Du hast Platz für eine zweite Truppe. Tippe eine an.' : 'Zwei Truppen ziehen mit. Tippe eine an, um zu tauschen.'}</p>` : ''}<div class="werte">${(['camp', ...TROOP_IDS] as Wer[]).map(karte).join('')}</div>` + runenTeil()
 }
 function drawTrupp() {
   const k = wer, camp = k === 'camp', T = camp ? null : TROOPS[k], l = stufeVon(k), p = preis(k), da = !camp && save.squad.includes(k), auf = camp || open(k as TroopId)
@@ -248,7 +262,7 @@ $('#lager .roll').addEventListener('click', e => {
 $('#trupp .unten').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; snd.unlock(); const k = b.dataset.buy as Wer | undefined, t = b.dataset.pick as TroopId | undefined, y = $('#trupp .roll').scrollTop
   if (k) { if (!kann(k)) return; save.coins -= preis(k); if (k === 'camp') save.camp++; else save.lv[k]++; tat('kauf', k + stufeVon(k)); snd.play('buy') }
-  if (t) { const max = zwei() ? 2 : 1; if (save.squad.includes(t)) { if (save.squad.length > 1) save.squad = save.squad.filter(x => x !== t) } else save.squad = [...save.squad, t].slice(-max); tat('trupp', save.squad.join('+')); snd.play('ui') }
+  if (t) { const max = zwei() ? 2 : 1; if (save.squad.includes(t)) { if (save.squad.length > 1) save.squad = save.squad.filter(x => x !== t) } else save.squad = [...save.squad, t].slice(-max); snd.play('bereit'); tat('trupp', save.squad.join('+')); snd.play('ui') }
   store(); page0('trupp'); $('#trupp .roll').scrollTop = y; if (k) { const q = $('#trupp .buehne img'); q.classList.add('hoch') }
 })
 function drawMap() {
@@ -256,7 +270,9 @@ function drawMap() {
   r.innerHTML = `<div class="welt"><img src="${karteUrl}" alt="" width="${karteMass[0]}" height="${karteMass[1]}">${ORTE.map((o, i) => { const q = orte[i * JE_ORT], v = i ? orte[i * JE_ORT - 1] : [0, 100]; return `<h2 class="gegend" style="top:${((q[1] + v[1]) / 2 + (i ? 0 : -1.4)).toFixed(2)}%">${o.name}${runde ? ' ' + 'I'.repeat(1 + runde / ANZAHL) : ''}</h2>` }).join('')}${orte.map(([x, y], i) => { const k = runde + i + 1, ok = avail(k), s = save.stars[k - 1] ?? 0; return `<button class="ort${ok ? '' : ' zu'}${(i + 1) % JE_ORT ? '' : ' gross'}${k === n && n !== vorne() ? ' an' : ''}" data-l="${k}" ${ok ? '' : 'disabled'} style="left:${x}%;top:${y}%"><span>${k}</span>${s ? `<div class="stars">${starRow(s)}</div>` : ''}${save.sk[k - 1] ? `<div class="sk">${ico('schaedel').repeat(save.sk[k - 1])}</div>` : ''}${k === vorne() ? `<img class="held" src="${pic('camp')}" alt="">` : ''}</button>` }).join('')}</div>`
   drawWahl(); const w = r.querySelector<HTMLElement>('.welt')!, h = w.clientWidth * karteMass[1] / karteMass[0]; r.scrollTop = h * orte[n - 1 - runde][1] / 100 - r.clientHeight * .42
 }
-function drawWahl() { const n = save.cur, l = levelOf(n); $('#wahl').innerHTML = `<small>${n < vorne() ? 'Schon geschafft' : 'Dein nächstes Level'}</small><h1>${n}. ${l.name}</h1><p>${l.idee ?? ''}</p><div id="chips">${maxStufe(n) ? stufen(n) : ''}${vorschau(l)}</div><button class="los">${n < vorne() ? 'Nochmal spielen' : 'Los!'}</button>` }
+/** Was es für zwei und drei Sterne braucht */
+const regel = (l: Level) => { const [z, d] = grenzen(l), s = (n: number) => `<span class="stars">${starRow(3).split('</svg>').slice(0, n).join('</svg>')}</svg></span>`; return `<div class="regel"><span>${s(3)} max. ${d} Treffer</span><span>${s(2)} max. ${z}</span></div>` }
+function drawWahl() { const n = save.cur, l = levelOf(n); $('#wahl').innerHTML = `<small>${n < vorne() ? 'Schon geschafft' : 'Dein nächstes Level'}</small><h1>${n}. ${l.name}</h1><p>${l.idee ?? ''}</p>${regel(l)}<div id="chips">${maxStufe(n) ? stufen(n) : ''}${vorschau(l)}</div><button class="los">${n < vorne() ? 'Nochmal spielen' : 'Los!'}</button>` }
 $('#karte .roll').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-l]'); if (!b) return; snd.unlock(); snd.play('ui'); const n = +b.dataset.l!, y = $('#karte .roll').scrollTop; if (!avail(n)) return; save.cur = n; save.stufe = 0; store(); drawMap(); $('#karte .roll').scrollTop = y })
 $('#wahl').addEventListener('click', e => { const t = e.target as HTMLElement; if (t.closest('.stufe')) { wechsle(); drawWahl() } else if (t.closest('.los')) { snd.unlock(); reset(); begin() } })
 function drawZiele() {
@@ -264,13 +280,16 @@ function drawZiele() {
     (done() < 2 ? '' : `<h2>Tagesschlacht</h2><p>Jeden Tag ein anderes Level. Der erste Sieg des Tages bringt 150 Münzen extra.${save.tag.d === heute() && save.tag.best ? ` Dein bester Lauf heute: ${save.tag.best} Leute.` : ''}</p>`)
 }
 
-$('#toTroops').addEventListener('click', () => { snd.unlock(); if (save.neu.length) showNeu(); else { home(); page0('lager') } }); $('#toMap').addEventListener('click', () => { snd.unlock(); if (save.neu.length) showNeu(); else { home(); page0('karte') } })
+$('#toTroops').addEventListener('click', () => { snd.unlock(); direkt = false; if (save.neu.length) showNeu(); else { home(); page0('lager') } }); $('#toMap').addEventListener('click', () => { snd.unlock(); direkt = false; if (save.neu.length) showNeu(); else { home(); page0('karte') } })
 
 const RUNEN_FARBE: Record<RuneId, string> = { herz: '#3dff6e', zugabe: '#ffb01e', kette: '#ff7a24', schild: '#5ce0ff', donner: '#7e88ff', ruf: '#ff4a55', glut: '#ff5a18', rausch: '#ff3fc0' }
+/** „Weiter“ nach einem Sieg geht nach den Neuheiten direkt ins nächste Level, der Home-Knopf ins Hauptmenü */
+let direkt = false
 /** Zeigt nacheinander, was neu dazugekommen ist: Ort, Truppe, Rune */
 function showNeu() {
-  const k = save.neu[0]; if (!k) { home(); return } let kopf = '', titel = '', text = '', bild = '', farbe = ''
+  const k = save.neu[0]; if (!k) { if (direkt) { nachVorne(); reset(); begin() } else home(); direkt = false; return } let kopf = '', titel = '', text = '', bild = '', farbe = ''
   if (k === 'feldzug') { kopf = 'Neuer Feldzug'; titel = 'Sechs Orte, sechzig Level'; text = 'Deine Truppen, Stufen und Münzen hast du noch. Runen bekommst du jetzt der Reihe nach, die alten sind als Münzen ausgezahlt.'; bild = `<img src="${pic('camp')}" alt="">` }
+  else if (k === 'sterne') { kopf = 'Neue Regel'; titel = 'Sterne gibt es für Können'; text = 'Es zählt, wie oft dich Fallen, rote Tore und rote Flächen treffen. Drei Sterne bekommt nur, wer fast fehlerfrei spielt. Deine geschafften Level bleiben, den zweiten und dritten Stern kannst du dir neu holen.'; bild = `<div class="stars">${starRow(3)}</div>` }
   else if (k === 'platz') { kopf = 'Platz für mehr'; titel = runenPlatz(done()) === 2 ? 'Zwei Runen zugleich' : 'Drei Runen zugleich'; text = 'Such dir bei den Truppen aus, welche zusammen am besten zu deinen Truppen passen.'; bild = `<div class="reihe">${save.aktiv.concat((Object.keys(RUNES) as RuneId[]).filter(r => hat(r) && !save.aktiv.includes(r))).slice(0, runenPlatz(done())).map(runeBild).join('')}</div>` }
   else if (k.startsWith('ort')) { const n = +k.slice(3), nx = ortVon(n + 1); kopf = `${ortVon(n).name} erobert`; titel = n % ANZAHL ? `Weiter zum Ort ${nx.name}` : 'Du hast die Krone'; text = n % ANZAHL ? `${META.tor} Münzen Beute. Dort sieht alles anders aus und wehrt sich anders.` : `${META.tor} Münzen Beute. Der Feldzug beginnt von vorn, mit deutlich zäheren Gegnern.`; bild = `<img src="${pic('camp')}" alt="">` }
   else if (k in TROOPS) { const T = TROOPS[k as TroopId]; kopf = 'Neue Truppe'; titel = T.name; text = T.text; bild = `<img src="${pic(k)}" alt="">` }
@@ -278,18 +297,19 @@ function showNeu() {
   $('#runes').style.setProperty('--r', farbe || '#4fb3cf'); $('#runes').innerHTML = `<p>${kopf}</p><div class="neubild${farbe ? ' stein' : ''}">${bild}</div><h1>${titel}</h1><p>${text}</p><button class="los">Weiter</button>`; sheet('end', false); sheet('runes', true); snd.play('upgrade')
 }
 $('#runes').addEventListener('click', e => { if (!(e.target as HTMLElement).closest('.los')) return; save.neu.shift(); store(); snd.play('ui'); showNeu() })
-$('#again').addEventListener('click', () => { snd.unlock(); if (game.phase === 'win') { if (save.neu.length) showNeu(); else home() } else { reset(); begin() } })
+$('#again').addEventListener('click', () => { snd.unlock(); if (game.phase === 'win') { direkt = !tagLauf; showNeu() } else { reset(); begin() } })
+$('#heim').addEventListener('click', () => { snd.unlock(); snd.play('ui'); direkt = false; showNeu() })
 // Zurück-Taste in der App: schließt das Oberste. false = ganz oben, dann verlässt sie das Spiel
 Object.assign(window, { zurueck: () => {
   const on = (id: string) => $('#' + id).classList.contains('on')
-  if (on('setup')) { if ($('#sicher').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { if (save.neu.length) showNeu(); else home() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele')) home(); else return false
+  if (on('setup')) { if ($('#sicher').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { direkt = false; showNeu() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele')) home(); else return false
   return true
 } })
 const fpsEl = $('#fps'), showFps = () => { fpsEl.hidden = !save.fps }; showFps()
 // Einstellungen, im Lauf zugleich Pause
 const running = () => (game.phase === 'run' || game.phase === 'boss') && !view.stage
 function setup(on: boolean) {
-  const run = running(); paused = on && run; $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} Läufe` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run) { snd.mood = on ? 'off' : 'march'; if (on) tat('pause') }
+  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} Läufe` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
 }
 const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })
@@ -305,6 +325,8 @@ $('#urteil').addEventListener('click', e => { const b = (e.target as HTMLElement
 let drag: { id: number; x: number } | null = null
 const keys = new Set<string>()
 const move = (px: number) => { game.targetX = Math.max(-game.limit, Math.min(game.limit, game.targetX + px * view.unitsPerPixel * CFG.steer.sensitivity)) }
+// Im Browser darf Ton erst nach der ersten Berührung starten, in der App sofort
+addEventListener('pointerup', () => snd.unlock(), { capture: true })
 canvas.addEventListener('pointerdown', e => { snd.unlock(); drag = { id: e.pointerId, x: e.clientX }; try { canvas.setPointerCapture(e.pointerId) } catch { /* egal */ } })
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse' && game.phase !== 'ready') { game.targetX = Math.max(-game.limit, Math.min(game.limit, (e.clientX - innerWidth / 2) * view.unitsPerPixel * 1.1)); return }
@@ -333,8 +355,7 @@ function tick(real: number) {
   const dt = real * timeScale(); freeze = Math.max(0, freeze - real); slowmo = Math.max(0, slowmo - real)
   for (let left = dt; left > 1e-5; left -= 1 / 60) game.step(Math.min(left, 1 / 60))
   for (const m of [100, 200, 300, 500, 800]) if (gross < m && game.count >= m && gross > 0 && game.level.start < m) { float(m + ' Mann!', game.x, game.dist + 6, '#ffd23d', 54); view.punch(.9); snd.play('streak') }
-  gross = Math.max(gross, game.count); takt(game, view.fps); if (game.phase === 'boss') snd.mood = 'boss'
-  snd.power = Math.min(1, game.count / 380); snd.tick()
+  gross = Math.max(gross, game.count); takt(game, view.fps); if (game.phase === 'boss') snd.musikstueck = 'schlacht'
   if (endTimer > 1 && game.phase === 'win' && game.dist - game.rb > game.gateF + 3.4) endTimer = Math.min(endTimer, .5)
   if (endTimer > 2 && game.phase === 'win' && !game.level.tor && game.dist > game.zielF + 5) endTimer = 1.6 // erst wenn der Letzte drin ist
   if (endTimer > 0) { endTimer -= real; if (endTimer <= 0 && !ended) finish() }
@@ -361,5 +382,5 @@ if (new URLSearchParams(location.search).has('test')) Object.assign(window, { G:
 // Erst alles laden, dann loslegen
 Promise.race([Promise.all([document.fonts.load('40px Schrift'), document.fonts.load('40px Logo')]), new Promise(r => setTimeout(r, 1200))]).catch(() => 0).then(() => view.load()).then(() => nachVorne()).then(() => view.setPlace(levelOf(save.cur).place ?? 'damm')).then(() => {
   for (const [q, k] of [['.geld img', 'muenze'], ['[data-s=lager] img, #toTroops img', 'lager'], ['[data-s=karte] img, #toMap img', 'karte'], ['[data-s=ziele] img', 'truhe'], ['#tag img', 'fahne']]) for (const i of document.querySelectorAll<HTMLImageElement>(q)) if (!i.closest('#squad')) i.src = img[`./gfx/icon-${k}.webp`]
-  $('#load').remove(); if (save.neu.length) { reset(); showNeu() } else home(); prev = performance.now(); requestAnimationFrame(frame); (window as unknown as { ready: boolean }).ready = true
+  $('#load').remove(); if (save.neu.length) { reset(); showNeu() } else home(); snd.unlock(); prev = performance.now(); requestAnimationFrame(frame); (window as unknown as { ready: boolean }).ready = true
 }).catch(e => { $('#load').textContent = 'Das Spiel konnte nicht laden. Bitte Seite neu öffnen.'; console.error(e) })

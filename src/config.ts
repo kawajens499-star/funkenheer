@@ -68,7 +68,7 @@ export const META = {
   cost: [40, 60, 90, 130, 180, 240, 310, 390, 480, 580, 690, 810, 940, 1080, 1230, 1390, 1560, 1740, 1930],         // Funken für Stufe 2 … 10
   campCost: [50, 80, 120, 170, 230, 300, 380, 470, 570, 680, 800, 930, 1070, 1220, 1380, 1550, 1730, 1920, 2120], campMehr: .03, // Hauptmann: je Stufe 3 % mehr Leute aus Toren, Fässern und Käfigen
   secondSlot: 1,                                            // zweiter Trupp ab so vielen geschafften Leveln
-  win: (n: number) => 45 + n * 8, tor: 120, star: 15, failShare: .55, repeat: .5,
+  win: (n: number) => 45 + n * 8, tor: 120, star: 25, failShare: .55, repeat: .5,
 }
 // Runen: jede ändert sichtbar etwas. Sie kommen einzeln, in dieser Reihenfolge, nach den Leveln in RUNEN_AB. wann = woran man sie im Lauf merkt
 export const RUNES = {

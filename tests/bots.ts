@@ -31,7 +31,7 @@ export function lane(g: Game, miss = 0, mode = ''): number {
   }
   return bx
 }
-export interface Result { win: boolean; time: number; boss: number; count: number; peak: number; best: number; curve: number[]; dip: number; prog: number; left: number; lost: Record<string, number> }
+export interface Result { win: boolean; time: number; boss: number; count: number; peak: number; best: number; curve: number[]; dip: number; prog: number; left: number; lost: Record<string, number>; patzer: number; fehler: Record<string, number> }
 export function play(level: Level, meta: Meta, bot: Bot, seed: number): Result {
   const g = new Game(), r = rng(seed * 31 + 7); g.reset(level, meta, seed * 77); g.start(); let goal = 0, wait = 0, peak = 0, at = 0, mark = 0, dip = 0, top = 0; const curve: number[] = []
   while (g.time < 420 && g.phase !== 'win' && g.phase !== 'lose') {
@@ -41,7 +41,7 @@ export function play(level: Level, meta: Meta, bot: Bot, seed: number): Result {
     g.targetX += Math.max(-.2, Math.min(.2, goal - g.targetX)); g.step(1 / 60); peak = Math.max(peak, g.enemies.length + g.units.length)
     if (g.dist > mark) { curve.push(g.count); mark += 40 } top = Math.max(top, g.count); dip = Math.max(dip, 1 - g.count / top); if (g.boss && !at) at = g.time
   }
-  return { win: g.phase === 'win', time: g.time, boss: at ? g.time - at : 0, count: g.count, peak, best: g.best, curve, dip, prog: g.dist / level.bossAt, left: g.boss ? g.boss.hp / g.boss.max : 1, lost: g.lost as Record<string, number> }
+  return { win: g.phase === 'win', time: g.time, boss: at ? g.time - at : 0, count: g.count, peak, best: g.best, curve, dip, prog: g.dist / level.bossAt, left: g.boss ? g.boss.hp / g.boss.max : 1, lost: g.lost as Record<string, number>, patzer: g.patzer, fehler: g.fehler as Record<string, number> }
 }
 /** Ausbau, den man bis Level n ungefähr hat. Tagesschlachten (über 100) spielt man etwa auf Höhe von Level 25 */
 export function typical(n: number, squad: TroopId[], seed = 1): Meta {

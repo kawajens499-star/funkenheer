@@ -9,7 +9,7 @@ export interface Panel { def: PanelDef; x0: number; x1: number; value: number; a
 export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
 export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
-export type EvName = 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
+export type EvName = 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
 export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
 
@@ -32,6 +32,13 @@ export class Game {
   boss: Boss | null = null
   emit: Emit = () => {}
   lost: Partial<Record<Cause, number>> = {}; private cause: Cause = 'foe' // woran wie viele gefallen sind
+  fehler: Partial<Record<Cause, number>> = {}; patzer = 0; private patzT: Partial<Record<Cause, number>> = {} // vermeidbare Treffer: Fallen, rote Tore, Warnflächen. Danach richten sich die Sterne
+  /** Ein Treffer zählt einmal, auch wenn er mehrere Leute oder Bilder lang trifft */
+  private patz(c: Cause) {
+    if (c === 'foe' || c === 'cart') return
+    const neu = this.time - (this.patzT[c] ?? -9) > .9; this.patzT[c] = this.time; if (!neu) return
+    this.fehler[c] = (this.fehler[c] ?? 0) + 1; this.patzer++; this.emit('patzer', this.x, this.dist, this.patzer)
+  }
   elite: Enemy | null = null; chase: { f: number; to: number; sp: number; bite: number } | null = null; tight = 9; private side = 0; private eliteLoot = 0
   gate = -1; get gateF() { return this.level.tor ? this.level.bossAt + 31 : 1e6 } get zielF() { return this.level.bossAt + (this.level.end.kind === 'ziel' ? 0 : 24) } // gate = Sekunden seit dem Rammstoß gegen das Burgtor
   flow = 0; hold: Hold | null = null; ally: { x: number; f: number; cd: number; swing: number; t: number; v: number } | null = null; cart: { hp: number; max: number } | null = null; prey: Boss | null = null; private preyTo = 0; private preyHit = 0; private siege: { to: number; every: number; cd: number } | null = null; private wayN = 0; private volley = 0
@@ -58,7 +65,7 @@ export class Game {
     this.kills = this.next = this.given = this.perfects = 0; this.weapon = this.rune('glut') ? 1 : 0
     this.enemyPool.push(...this.enemies); this.arrowPool.push(...this.arrows); this.unitPool.push(...this.units)
     this.enemies.length = this.arrows.length = this.units.length = this.things.length = this.zones.length = this.pickups.length = this.close.length = 0; this.volleyT = .3; this.fury = this.serie = 0; this.rank = 0
-    this.lost = {}; this.cause = 'foe'; this.elite = null; this.chase = null; this.tight = 9; this.side = 0; this.wayN = 0; this.flow = 0; this.hold = this.ally = this.cart = this.prey = this.siege = null; this.preyHit = 0; this.volley = 2; this.gate = -1
+    this.lost = {}; this.fehler = {}; this.patzT = {}; this.patzer = 0; this.cause = 'foe'; this.elite = null; this.chase = null; this.tight = 9; this.side = 0; this.wayN = 0; this.flow = 0; this.hold = this.ally = this.cart = this.prey = this.siege = null; this.preyHit = 0; this.volley = 2; this.gate = -1
     this.spent.clear(); this.later.length = 0; this.boss = null; this.count = this.best = 0
     this.gain(level.start, true); this.rx = this.rxGoal; this.rz = this.rzGoal; this.rb = this.rbGoal; this.masse = this.big; this.spur.length = 0; this.zug = 0; this.spurAt = 0; this.slots()
     for (const u of this.units) { u.x = this.mx + u.sx * this.rx; u.f = this.tief(u.sf) }
@@ -90,7 +97,7 @@ export class Game {
     if (trap && this.rune('schild') && this.schild <= 0 && this.cause !== 'cart') { this.schild = 15; this.emit('schild', this.x, this.dist, 0); return }
     const cut = (trap && !this.wall ? 1 : 1 - this.guard); n *= cut
     n = Math.min(Math.floor(n + this.rnd()), this.count); if (n <= 0) return
-    this.count -= n; this.lost[this.cause] = (this.lost[this.cause] ?? 0) + n; this.flow *= trap || n > this.count * .05 ? .35 : .95; if (this.cart) this.hurtCart(n)
+    this.count -= n; this.patz(this.cause); this.lost[this.cause] = (this.lost[this.cause] ?? 0) + n; this.flow *= trap || n > this.count * .05 ? .35 : .95; if (this.cart) this.hurtCart(n)
     const want = Math.min(this.count, CFG.army.maxShown)
     while (this.units.length > want) {
       let bi = 0, bd = 1e9
@@ -571,7 +578,7 @@ export class Game {
 
   /** Rotes Tor: nimmt Leute ohne Schutz weg */
   private cut(n: number, f: number) {
-    n = Math.min(n, this.count); this.count -= n; this.lost.gate = (this.lost.gate ?? 0) + n
+    n = Math.min(n, this.count); this.count -= n; if (n > 0) this.patz('gate'); this.lost.gate = (this.lost.gate ?? 0) + n
     const want = Math.min(this.count, CFG.army.maxShown); while (this.units.length > want) this.fall(this.units.length - 1); this.shape(); this.emit('lose', this.x, f, n); if (this.count <= 0) { this.phase = 'lose'; this.emit('defeat', this.x, this.dist, 0) }
   }
 

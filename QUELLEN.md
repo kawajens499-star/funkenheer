@@ -1,4 +1,12 @@
 Klänge: geschichtet aus "FilmCow Recorded SFX" (https://filmcow.itch.io/filmcow-sfx), frei für private und kommerzielle Projekte.
+
+## Musik und Stimmen
+Alle CC0 (gemeinfrei, auch kommerziell) von OpenGameArt, bezogen über die Sammlung zuujis-cc0 auf GitHub.
+- Menü: "Medieval: The Bard's Tale" (opengameart.org/content/medieval-the-bards-tale). Märsche: "Medieval: King's Feast" (…/medieval-kings-feast) und "Medieval: The Old Tower Inn" (…/medieval-the-old-tower-inn). Finale: "Medieval: Battle" (…/medieval-battle)
+- Deutsche Rufe: "German Voices" von Andrettin (…/german-voices-0)
+- Rufe der Truppe: "Voice Clip Pack: Male Adventurer (RPG)" (…/voice-clip-pack-male-adventurer-rpg). Jubel: "Cheers" (…/cheers-0)
+- Gegner: "80 CC0 creature SFX" (…/80-cc0-creature-sfx), "Goblins Sound Pack" (…/goblins-sound-pack), "Tiny Creatures Sounds" (…/tiny-creatures-sounds)
+- Boing: "Boings" (…/boings). Münzen und Topfdeckel: "50 RPG sound effects" von Kenney (kenney.nl)
 Schriften: Paytone One (Vernon Adams) und Rammetto One (Vernon Adams), beide SIL Open Font License, auf die benötigten Zeichen gekürzt und im Spiel als "Schrift" und "Logo" eingebunden. Grafik-Bibliothek: three.js (MIT).
 
 ## Figuren und Umgebung

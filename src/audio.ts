@@ -1,40 +1,58 @@
-// Klänge aus echten Aufnahmen (siehe tools/klangbank.py). Melodien entstehen aus einer aufgenommenen Glocke.
+// Klänge aus echten Aufnahmen (siehe tools/klangbank.py), Musik und Stimmen siehe QUELLEN.md. Melodien entstehen aus einer aufgenommenen Glocke.
 const files = import.meta.glob('./sfx/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>
+const stuecke = import.meta.glob('./sfx/musik/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>
+const roh = (url: string) => { const bin = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a.buffer }
+export type Stueck = 'lager' | 'marsch' | 'gasthof' | 'schlacht'
+const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, schlacht: .46 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
 interface Opt { v?: number; rate?: number; pan?: number; at?: number; big?: boolean }
 const semi = (n: number) => 2 ** (n / 12)
 
 export class Sound {
-  ctx: AudioContext | null = null; muted = false; mood: 'off' | 'march' | 'boss' = 'off'; power = 0
+  ctx: AudioContext | null = null; muted = false
   private buf: Record<string, AudioBuffer> = {}; private sets: Record<string, string[]> = {}; private prev: Record<string, number> = {}
   private master!: GainNode; private small!: GainNode; private large!: GainNode; private last: Record<string, number> = {}; private voices = 0
-  private nextBeat = 0; private beat = 0; private climb = 0; private climbT = 0
+  private want: Stueck | null = null; private mus: { k: Stueck; n: AudioBufferSourceNode; g: GainNode } | null = null; private noten: Partial<Record<Stueck, AudioBuffer>> = {}; private musik!: GainNode; private holt = ''; private climb = 0; private climbT = 0
 
   constructor() {
     // Vorab dekodieren, damit beim ersten Tippen nichts ruckelt
     const off = new OfflineAudioContext(1, 1, 44100)
     for (const [path, url] of Object.entries(files)) {
-      const name = path.match(/([^/]+)\.mp3/)![1], bin = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(bin.length)
-      for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i)
+      const name = path.match(/([^/]+)\.mp3/)![1]
       ;(this.sets[name.replace(/\d+$/, '')] ??= []).push(name)
-      off.decodeAudioData(a.buffer).then(b => { this.buf[name] = b }, () => { /* dieser Klang bleibt stumm */ })
+      off.decodeAudioData(roh(url)).then(b => { this.buf[name] = b }, () => { /* dieser Klang bleibt stumm */ })
     }
   }
   get loaded() { return Object.keys(this.buf).length }
   unlock() {
-    if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return }
+    if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume().then(() => this.spiele()); return }
     try {
       const C = this.ctx = new AudioContext({ latencyHint: 'interactive' }), comp = C.createDynamicsCompressor()
       comp.threshold.value = -16; comp.ratio.value = 2.5; comp.attack.value = .008; comp.release.value = .18
       // Luft nach oben: Summe leiser, dahinter ein Begrenzer nur für Spitzen. So bleiben Schläge deutlich lauter als das Gewusel
       const room = C.createGain(), lim = C.createDynamicsCompressor(); room.gain.value = .5; lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08
-      this.master = C.createGain(); this.small = C.createGain(); this.large = C.createGain(); this.master.gain.value = this.muted ? 0 : 1
+      this.master = C.createGain(); this.musik = C.createGain(); this.musik.connect(this.master); this.small = C.createGain(); this.large = C.createGain(); this.master.gain.value = this.muted ? 0 : 1
       this.small.connect(comp); this.large.connect(comp)
       // Nachhall der großen Schläge: Echo von den Mauern und vom See
-      const e1 = C.createDelay(1), e2 = C.createDelay(1), lp = C.createBiquadFilter(), eg = C.createGain(), fb = C.createGain(); e1.delayTime.value = .13; e2.delayTime.value = .21; lp.type = 'lowpass'; lp.frequency.value = 1500; eg.gain.value = .24; fb.gain.value = .34
-      this.large.connect(e1); e1.connect(e2); e2.connect(lp); lp.connect(fb).connect(e1); lp.connect(eg).connect(comp); comp.connect(room).connect(lim).connect(this.master).connect(C.destination)
+      const e1 = C.createDelay(1), e2 = C.createDelay(1), lp = C.createBiquadFilter(), eg = C.createGain(), fb = C.createGain(); e1.delayTime.value = .13; e2.delayTime.value = .21; lp.type = 'lowpass'; lp.frequency.value = 1500; eg.gain.value = .12; fb.gain.value = .2
+      this.large.connect(e1); e1.connect(e2); e2.connect(lp); lp.connect(fb).connect(e1); lp.connect(eg).connect(comp); comp.connect(room).connect(lim).connect(this.master).connect(C.destination); this.spiele()
     } catch { this.ctx = null }
   }
   setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.value = m ? 0 : 1 }
+
+  /** Musik wechseln. Läuft das Stück schon, spielt es einfach weiter */
+  set musikstueck(k: Stueck | null) { if (this.want === k) return; this.want = k; queueMicrotask(() => this.spiele()) }
+  /** In der Pause leiser */
+  leise(an: boolean) { if (this.ctx) this.musik.gain.setTargetAtTime(an ? .35 : 1, this.ctx.currentTime, .15) }
+  get spielt() { return this.mus?.k ?? null }
+  private spiele() {
+    const C = this.ctx, k = this.want; if (!C || (this.mus?.k ?? null) === k) return
+    if (this.mus) { const { n, g } = this.mus; g.gain.cancelScheduledValues(C.currentTime); g.gain.setTargetAtTime(0, C.currentTime, .22); n.stop(C.currentTime + 1.4); n.onended = () => g.disconnect(); this.mus = null }
+    if (!k) return
+    const b = this.noten[k]
+    if (!b) { if (this.holt === k) return; this.holt = k; const u = stuecke[`./sfx/musik/${k}.mp3`]; if (u) C.decodeAudioData(roh(u)).then(b => { this.noten = { lager: this.noten.lager, [k]: b }; this.holt = ''; this.spiele() }, () => { this.holt = '' }); return } // nur Menümusik und das aktuelle Stück im Speicher
+    const n = C.createBufferSource(), g = C.createGain(); n.buffer = b; n.loop = true; n.loopStart = RAND; n.loopEnd = b.duration - RAND; g.gain.value = 0; g.gain.setTargetAtTime(LAUT[k], C.currentTime, .25)
+    n.connect(g).connect(this.musik); n.start(0, RAND); this.mus = { k, n, g }
+  }
 
   private s(set: string, o: Opt = {}) {
     const C = this.ctx, names = this.sets[set]; if (!C || !names || C.state !== 'running' || (this.voices > 30 && !o.big)) return
@@ -49,88 +67,79 @@ export class Sound {
   private gate(k: string, s: number) { const t = this.ctx!.currentTime; if (t - (this.last[k] ?? -9) < s) return false; this.last[k] = t; return true }
   private bells(notes: number[], gap: number, v: number, at = 0, oct = .5) { notes.forEach((n, i) => this.s('bell', { v: v * (i === notes.length - 1 ? 1.2 : 1), rate: oct * semi(n), at: at + i * gap, big: true })) }
 
+  /** Kurzer Ruf der eigenen Leute oder ein gesprochenes Wort. Höchstens alle paar Sekunden, sonst nervt es */
+  private ruf(set: string, v: number, pause = 5, at = 0) { if (this.gate('ruf', pause)) this.s(set, { v, rate: set.startsWith('wort') ? 1 : 1 + (Math.random() - .5) * .08, at, big: true }) }
+
   play(k: string, x = 0, n = 0) {
     const C = this.ctx; if (!C || this.muted) return
     const pan = x / 8, r = (w: number) => 1 + (Math.random() - .5) * w
     switch (k) {
-      case 'volley': if (this.gate(k, .075)) this.s('shot', { v: Math.min(.26, .13 + n * .0025), rate: r(.16), pan }); break
-      case 'hit': if (this.gate(k, .035)) this.s('hit', { v: .3, rate: r(.25), pan }); break
-      case 'slash': if (this.gate(k, .06)) this.s('slash', { v: .34, rate: r(.22), pan }); break
-      case 'burst': if (this.gate(k, .07)) this.s('orb', { v: .42, rate: r(.2), pan }); break
-      case 'block': if (this.gate(k, .09)) this.s('clang', { v: .3, rate: r(.2), pan }); break
-      case 'saw': if (this.gate(k, .12)) this.s('saw', { v: .6, rate: r(.15), pan, big: true }); break
-      case 'rock': if (this.gate(k, .15)) this.s('slam', { v: .6, rate: 1.3 * r(.1), pan, big: true }); break
-      case 'burn': if (this.gate(k, .3)) this.s('ignite', { v: .5, rate: 1.2 * r(.1), pan, big: true }); break
-      case 'fenceBreak': this.duck(.25, .3); this.s('boom', { v: .9, rate: .8, big: true }); this.s('wood', { v: .6, rate: .7, at: .05, big: true }); break
-      case 'wave': this.duck(.4, .4); this.s('roar', { v: .45, rate: 1.35, big: true }); for (let i = 0; i < 3; i++) this.s('slam', { v: .3 + i * .1, rate: 1.4, at: i * .2, big: true }); break
-      case 'rise': if (this.gate(k, .16)) { this.s('crack', { v: .3, rate: .8 * r(.2), pan }); this.s('wood', { v: .25, rate: .6 * r(.2), pan }) } break
-      case 'log': if (this.gate(k, .25)) { this.duck(.4, .25); this.s('boom', { v: .6, rate: 1.2 * r(.1), pan, big: true }); this.s('wood', { v: .6, rate: .6, pan, big: true }) } break
-      case 'fallIn': if (this.gate(k, .2)) { this.s('yelp', { v: .5, rate: .7 * r(.15), pan, big: true }); this.s('gateBad', { v: .35, rate: .8, pan }) } break
-      case 'chase': this.duck(.25, .8); this.s('roar', { v: .8, rate: .65, big: true }); this.s('hex', { v: .5, at: .3, big: true }); break
-      case 'chaseBite': if (this.gate(k, .35)) { this.s('hex', { v: .55, rate: .8 * r(.1), big: true }); this.s('yelp', { v: .3, rate: r(.3) }) } break
-      case 'chaseEnd': this.bells([0, 7, 12], .08, .24, .1); break
-      case 'guardIn': this.duck(.25, .7); this.s('roar', { v: .8, rate: 1.1, big: true }); this.s('slam', { v: .8, rate: 1.1, big: true }); break
-      case 'guardHit': this.duck(.15, .5); this.s('slam', { v: 1, rate: .9, big: true }); this.s('gateBad', { v: .6, big: true }); break
-      case 'guardDead': this.duck(.15, .8); this.s('roar', { v: .7, rate: .85, big: true }); this.s('boom', { v: .9, big: true }); this.s('blast', { v: .6, at: .18, big: true }); break
-      case 'ram': case 'gateRam': this.duck(.15, .5); this.s('slam', { v: 1, rate: k === 'ram' ? 1.05 : .75, big: true }); this.s('boom', { v: .9, rate: k === 'ram' ? 1 : .7, big: true }); this.s('wood', { v: .7, rate: .5, at: .04, big: true }); if (k === 'gateRam') { this.s('crack', { v: .8, rate: .7, at: .05, big: true }); this.s('fly', { v: .6, rate: .8, at: .3, big: true }) } break
-      case 'shot': if (this.gate(k, .08)) { this.duck(.4, .2); this.s('slam', { v: .7, rate: 1.15 * r(.1), pan, big: true }); this.s('boom', { v: .45, rate: 1.2 * r(.15), pan, big: true }) } break
-      case 'holdIn': case 'fleeIn': this.duck(.3, .6); this.s('roar', { v: .7, rate: k === 'holdIn' ? 1.25 : .9, big: true }); this.s('slam', { v: .7, big: true }); break
-      case 'half50': this.s('crack', { v: .8, rate: 1.2, pan, big: true }); this.s('glass', { v: .5, rate: .7, pan }); break
-      case 'holdOut': case 'cartHome': case 'fleeOut': this.bells([0, 7, 12], .07, .25, .04); break
-      case 'breach': if (this.gate(k, .2)) this.s('gateBad', { v: .5, rate: 1.1 * r(.1), pan }); break
-      case 'ally': this.duck(.15, .8); this.s('shatter', { v: 1, rate: .6, pan, big: true }); this.s('crack', { v: .9, rate: .75, big: true }); this.s('roar', { v: .9, rate: .9, at: .25, big: true }); break
-      case 'allyHit': if (this.gate(k, .2)) this.s('slam', { v: .5, rate: 1.1 * r(.12), pan, big: true }); break
-      case 'cartHit': if (this.gate(k, .12)) this.s('wood', { v: .4, rate: .8 * r(.1), pan }); break
-      case 'cartDead': this.duck(.12, .6); this.s('blast', { v: 1, rate: .85, big: true }); this.s('ignite', { v: .6, at: .04, big: true }); break
-      case 'schild': this.duck(.4, .3); this.s('clang', { v: .8, rate: .8, big: true }); this.s('glass', { v: .5, rate: .8, big: true }); break
-      case 'herz': this.duck(.1, 1); this.s('ignite', { v: 1, rate: .8, big: true }); this.s('roar', { v: .5, rate: 1.4, at: .1, big: true }); this.bells([0, 4, 7, 12, 16, 19], .08, .3, .1); break
-      case 'ruf': this.s('roar', { v: .5, rate: 1.5, big: true }); this.s('land', { v: .5, at: .1, big: true }); break
-      case 'gateOpen': this.s('wood', { v: .7, rate: .45, big: true }); this.s('slam', { v: .5, rate: .7, at: .75, big: true }); break
-      case 'hex': this.s('hex', { v: .7, pan, big: true }); break
-      case 'ui': this.s('wood', { v: .4, rate: 1.5, big: true }); break
-      case 'no': this.s('wood', { v: .4, rate: .7, big: true }); break
-      case 'buy': this.s('land', { v: .6, big: true }); this.bells([0, 7, 12], .07, .25, .04); break
-      case 'kill': if (this.gate(k, .04)) { this.s('kill', { v: .5, rate: r(.24), pan }); if (Math.random() < .14 && this.gate('yelp', .22)) this.s('yelp', { v: .2, rate: r(.3), pan }) } break
-      case 'bigKill': this.s('kill', { v: .8, rate: .6, big: true }); this.s('yelp', { v: .5, rate: .5, big: true }); this.s('boom', { v: .5, rate: 1.1, big: true }); break
-      case 'lose': if (this.gate(k, .1)) this.s('kill', { v: .5, rate: .7 * r(.1), pan }); break
-      case 'gateHit': if (this.gate(k, .045)) this.s('glass', { v: .26, rate: .62 * semi(Math.min(24, Math.abs(n))), pan }); break // jede Stufe einen Halbton höher
-      case 'gateGood': this.duck(.35, .25); this.s('shatter', { v: .75, rate: r(.08), pan, big: true }); this.bells([0, 4, 7, 12], .055, .22, .05); break
-      case 'gateBad': this.duck(.3, .25); this.s('gateBad', { v: .85, big: true }); this.s('shatter', { v: .45, rate: .7, big: true }); break
+      // ── Dauergeräusche: leise und schlicht ──
+      case 'volley': if (this.gate(k, .075)) this.s('shot', { v: Math.min(.2, .1 + n * .002), rate: r(.16), pan }); break
+      case 'hit': if (this.gate(k, .045)) this.s('hit', { v: .2, rate: r(.25), pan }); break
+      case 'slash': if (this.gate(k, .07)) this.s('slash', { v: .22, rate: r(.22), pan }); break
+      case 'burst': if (this.gate(k, .08)) this.s('orb', { v: .32, rate: r(.2), pan }); break
+      case 'block': if (this.gate(k, .1)) this.s('clang', { v: .2, rate: 1.1 * r(.2), pan }); break
+      case 'kill': if (this.gate(k, .05)) { this.s('kill', { v: .34, rate: r(.24), pan }); if (Math.random() < .2 && this.gate('quiek', .25)) this.s('quiek', { v: .26, rate: r(.24), pan }) } break
+      case 'lose': if (this.gate(k, .12)) this.s('kill', { v: .3, rate: .85 * r(.1), pan }); break
+      case 'bossHit': if (this.gate(k, .085)) this.s('bossHit', { v: .24, rate: r(.2), pan }); break
+      case 'barrelHit': case 'cartHit': if (this.gate(k, .05)) this.s('wood', { v: .32, rate: r(.2), pan }); break
+      case 'gateHit': if (this.gate(k, .045)) this.s('glass', { v: .24, rate: .62 * semi(Math.min(24, Math.abs(n))), pan }); break // jede Stufe einen Halbton höher
       case 'spawn': { const t = C.currentTime; if (t - this.climbT > .5) this.climb = 0; this.climbT = t; if (this.gate(k, .035)) this.s('glass', { v: .13, rate: .8 * semi([0, 2, 4, 7, 9][this.climb % 5] + 12 * Math.min(1, Math.floor(this.climb / 5))) }); this.climb++; break }
-      case 'barrelHit': if (this.gate(k, .045)) this.s('wood', { v: .4, rate: r(.2), pan }); break
-      case 'barrelBreak': this.duck(.25, .3); this.s('boom', { v: 1, rate: r(.1), pan, big: true }); this.s('fly', { v: .5, at: .32, big: true }); break
-      case 'bomb': this.duck(.12, .5); this.s('blast', { v: 1, rate: r(.14), pan, big: true }); this.s('ignite', { v: .5, at: .04, rate: r(.2), pan, big: true }); break
-      case 'armor': this.duck(.25, .4); this.s('crack', { v: 1, big: true }); this.s('roar', { v: .4, rate: 1.15, at: .15, big: true }); break
-      case 'perfect': this.duck(.2, .5); this.s('ignite', { v: .9, rate: 1.15, big: true }); this.s('fly', { v: .7, rate: .8, big: true }); this.bells([0, 7, 12, 19, 24], .045, .3, .04); break
-      case 'crash': this.duck(.3, .3); this.s('boom', { v: .9, rate: .85, big: true }); this.s('gateBad', { v: .4, big: true }); break
-      case 'arrive': this.s('land', { v: .55, big: true }); this.bells([0, 7, 12], .05, .22); break
-      case 'upgrade': this.duck(.25, .5); this.s('land', { v: .8, rate: .85, big: true }); this.s('ignite', { v: .8, big: true }); this.bells([0, 4, 7, 12, 16, 19], .07, .28, .04); break
-      case 'streak': this.bells([7, 12, 16], .06, .2); break
-      case 'warn': this.s('warn', { v: .7, big: true }); break
-      case 'slam': case 'lane': case 'half': this.duck(.15, .4); this.s('slam', { v: 1, rate: k === 'half' ? .88 : 1, big: true }); if (k === 'half') this.s('erupt', { v: .9, at: .03, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
-      case 'bossIn': this.duck(.3, .6); for (let i = 0; i < 4; i++) this.s('slam', { v: .35 + i * .1, rate: 1.25, at: i * .42, big: true }); break
-      case 'roar': this.duck(.25, .9); this.s('roar', { v: .85, rate: n ? .85 : 1, big: true }); break
-      case 'bossHit': if (this.gate(k, .085)) this.s('bossHit', { v: .3, rate: r(.2), pan }); break
-      case 'bossDead': this.duck(.1, 1.4); this.s('roar', { v: .9, rate: .75, big: true }); for (let i = 0; i < 5; i++) this.s('boom', { v: .6, rate: r(.4), at: .15 + i * .24, big: true }); this.s('slam', { v: 1, rate: .8, at: 1, big: true }); this.s('blast', { v: 1, rate: .8, at: .02, big: true }); this.s('crack', { v: .8, rate: .85, at: .9, big: true }); break
-      case 'win': this.bells([0, 0, 0, 5, 4, 5, 7, 12], .15, .3, 1.2); break
-      case 'defeat': this.duck(.1, 1); this.s('slam', { v: .7, rate: .8, big: true }); this.bells([7, 3, 0, -5], .2, .24, .1, .25); break
+      // ── Gewinn: aufwärts, dazu ein Ruf ──
+      case 'gateGood': this.duck(.6, .2); this.s('shatter', { v: .42, rate: 1.1 * r(.08), pan, big: true }); this.bells([0, 4, 7, 12], .055, .24, .03); this.ruf('ruf', .5, 4, .12); break
+      case 'arrive': this.s('land', { v: .4, big: true }); this.bells([0, 7, 12], .05, .2); break
+      case 'upgrade': this.duck(.6, .4); this.s('land', { v: .5, big: true }); this.s('ignite', { v: .35, big: true }); this.bells([0, 4, 7, 12, 16, 19], .07, .26, .04); break
+      case 'streak': this.bells([7, 12, 16], .06, .2); this.ruf('ruf', .55, 3, .05); break
+      case 'perfect': this.duck(.6, .3); this.s('fly', { v: .5, big: true }); this.bells([0, 7, 12, 19, 24], .045, .28, .02); break
+      case 'chaseEnd': case 'holdOut': case 'cartHome': case 'fleeOut': this.bells([0, 7, 12], .07, .25, .04); this.ruf('jubel', .4, 3, .1); break
+      case 'schild': this.duck(.6, .2); this.s('clang', { v: .5, big: true }); this.s('boing', { v: .4, big: true }); break
+      case 'herz': this.duck(.4, .7); this.s('ignite', { v: .5, big: true }); this.bells([0, 4, 7, 12, 16, 19], .08, .3, .05); this.ruf('jubel', .5, 0, .3); break
+      case 'ruf': this.ruf('ruf', .7, 0); this.s('land', { v: .35, at: .1, big: true }); break
+      case 'buy': this.s('geld', { v: .6, big: true }); this.bells([0, 7, 12], .07, .24, .06); this.ruf('wort-jawohl', .55, 4, .3); break
+      // ── Holz, Stein, Pulver ──
+      case 'barrelBreak': this.duck(.6, .2); this.s('boom', { v: .6, rate: 1.05 * r(.1), pan, big: true }); this.s('fly', { v: .35, at: .25, big: true }); break
+      case 'bomb': case 'cartDead': this.duck(.45, .3); this.s('blast', { v: .7, rate: 1.05 * r(.14), pan, big: true }); this.s('ignite', { v: .3, at: .04, rate: r(.2), pan, big: true }); break
+      case 'crash': this.duck(.6, .2); this.s('boom', { v: .55, big: true }); this.s('gateBad', { v: .35, big: true }); break
+      case 'fenceBreak': this.duck(.6, .2); this.s('boom', { v: .6, big: true }); this.s('wood', { v: .45, rate: .9, at: .05, big: true }); break
+      case 'ram': case 'gateRam': this.duck(.5, .3); this.s('slam', { v: .65, big: true }); this.s('boom', { v: .6, rate: k === 'ram' ? 1.1 : .92, big: true }); if (k === 'gateRam') { this.s('crack', { v: .5, at: .05, big: true }); this.ruf('ruf', .6, 1, .1) } break
+      case 'log': if (this.gate(k, .25)) this.s('boom', { v: .42, rate: 1.1 * r(.1), pan, big: true }); break
+      case 'rock': if (this.gate(k, .2)) this.s('slam', { v: .4, rate: 1.2 * r(.1), pan, big: true }); break
+      case 'saw': if (this.gate(k, .15)) this.s('saw', { v: .3, rate: 1.15 * r(.15), pan, big: true }); break
+      case 'burn': if (this.gate(k, .3)) this.s('ignite', { v: .35, rate: 1.1 * r(.1), pan, big: true }); break
+      case 'shot': if (this.gate(k, .1)) { this.s('slam', { v: .42, rate: 1.1 * r(.1), pan, big: true }); this.s('boom', { v: .25, rate: 1.2 * r(.15), pan }) } break
+      case 'rise': if (this.gate(k, .2)) this.s('erupt', { v: .2, rate: 1.2 * r(.2), pan }); break
+      case 'half50': case 'armor': this.duck(.6, .2); this.s('crack', { v: .55, rate: 1.1, pan, big: true }); if (k === 'half50') this.s('glass', { v: .4, rate: .8, pan }); break
+      case 'ally': this.duck(.5, .4); this.s('shatter', { v: .6, pan, big: true }); this.s('troll', { v: .6, rate: 1.05, at: .25, big: true }); this.ruf('jubel', .4, 1, .4); break
+      case 'allyHit': if (this.gate(k, .25)) this.s('slam', { v: .32, rate: 1.1 * r(.12), pan, big: true }); break
+      case 'gateOpen': this.s('wood', { v: .5, rate: .7, big: true }); this.s('slam', { v: .35, at: .75, big: true }); break
+      // ── Gegner: kleine Kerle quieken, große brummeln ──
+      case 'wave': this.duck(.6, .3); this.s('horde', { v: .55, rate: r(.08), big: true }); break
+      case 'chase': this.duck(.5, .5); this.s('horde', { v: .6, rate: .96, big: true }); this.s('hex', { v: .3, at: .25, big: true }); break
+      case 'chaseBite': if (this.gate(k, .45)) { this.s('hex', { v: .28, rate: 1.1 * r(.1), big: true }); this.s('quiek', { v: .25, rate: r(.3) }) } break
+      case 'guardIn': this.duck(.5, .5); this.s('troll', { v: .65, big: true }); this.s('slam', { v: .4, at: .1, big: true }); this.ruf('wort-feind', .6, 6, .8); break
+      case 'guardHit': this.duck(.5, .3); this.s('slam', { v: .6, big: true }); this.s('boing', { v: .35, at: .04, big: true }); break
+      case 'guardDead': this.duck(.5, .4); this.s('troll', { v: .5, rate: 1.15, big: true }); this.s('boom', { v: .6, big: true }); this.ruf('jubel', .45, 1, .35); break
+      case 'holdIn': case 'fleeIn': this.duck(.6, .4); this.s('horde', { v: .55, big: true }); this.s('slam', { v: .35, big: true }); break
+      case 'breach': if (this.gate(k, .3)) this.s('gateBad', { v: .35, rate: 1.1 * r(.1), pan }); break
+      case 'hex': this.s('hex', { v: .4, pan, big: true }); break
+      case 'bigKill': this.s('kill', { v: .5, rate: .8, big: true }); this.s('troll', { v: .4, rate: 1.2, big: true }); this.s('boom', { v: .3, rate: 1.1, big: true }); break
+      case 'fallIn': if (this.gate(k, .3)) this.s('quiek', { v: .3, rate: .9 * r(.15), pan, big: true }); break
+      // ── Boss ──
+      case 'bossIn': this.duck(.6, .5); for (let i = 0; i < 4; i++) this.s('slam', { v: .22 + i * .07, rate: 1.15, at: i * .42, big: true }); break
+      case 'roar': this.duck(.5, .5); this.s('troll', { v: .7, rate: n ? .94 : 1, big: true }); break
+      case 'slam': case 'lane': case 'half': this.duck(.5, .25); this.s('slam', { v: .65, big: true }); if (k === 'half') this.s('erupt', { v: .45, at: .03, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
+      case 'bossDead': this.duck(.4, .9); this.s('troll', { v: .6, rate: 1.1, big: true }); for (let i = 0; i < 4; i++) this.s('boom', { v: .4, rate: 1 + i * .06, at: .1 + i * .2, big: true }); this.s('crack', { v: .5, at: .7, big: true }); this.ruf('jubel', .65, 0, 1); break
+      // ── Oberfläche, Anfang und Ende ──
+      case 'warn': this.s('warn', { v: .5, big: true }); break
+      case 'gateBad': this.duck(.6, .2); this.s('gateBad', { v: .6, big: true }); break
+      case 'sternWeg': this.s('kichern', { v: .4, big: true }); break // ein Gegner kichert, wenn ein Stern weg ist
+      case 'ui': this.s('wood', { v: .28, rate: 1.5, big: true }); break
+      case 'no': this.s('wood', { v: .3, rate: .8, big: true }); break
+      case 'los': this.ruf('wort-los', .75, 0); this.s('ruf', { v: .4, at: .55, big: true }); break
+      case 'bereit': this.ruf('wort-bereit', .6, 2.5); break
+      case 'win': this.ruf('jubel', .7, 0, .2); this.bells([0, 0, 0, 5, 4, 5, 7, 12], .15, .26, .9); break
+      case 'defeat': this.duck(.4, .6); this.s('boing', { v: .5, rate: .9, big: true }); this.bells([7, 5, 4, 0], .17, .2, .15, .5); break
     }
-  }
-  // Marschtrommeln, im Bosskampf schneller und dichter
-  tick() {
-    const C = this.ctx; if (!C || this.muted || this.mood === 'off' || C.state !== 'running') { this.nextBeat = 0; return }
-    const boss = this.mood === 'boss', step = boss ? .165 : .205; if (this.nextBeat < C.currentTime) this.nextBeat = C.currentTime + .05
-    while (this.nextBeat < C.currentTime + .15) {
-      const at = this.nextBeat - C.currentTime, i = this.beat++ % 16, p = this.power, D = boss ? 'X.xxX.x.X.xxX.xx' : p > .6 ? 'X.xxX.x.X..xX.xx' : p > .2 ? 'X..xX...X..xX.x.' : 'X.......X..x....' // Trommeln wachsen mit der Armee
-      if (D[i] === 'X') this.drum(0, boss ? .46 : .32 + p * .2, at); else if (D[i] === 'x') this.drum(1, boss ? .3 : .3, at)
-      if (i % 2 === 0 && (boss || p > .1)) this.drum(2, i % 4 === 2 ? .14 : .07, at)
-      const m = boss ? [0, , , , 3, , , , -2, , , , 1, , , ,] : [0, , , , , , 7, , 3, , , , 5, , , ,]
-      if (m[i] !== undefined) this.s('bell', { v: boss ? .16 : .11, rate: .125 * semi(m[i]!), at })
-      this.nextBeat += step
-    }
-  }
-  private drum(i: number, v: number, at: number) {
-    const C = this.ctx!, b = this.buf['drum' + i]; if (!b) return
-    const n = C.createBufferSource(), g = C.createGain(); n.buffer = b; n.playbackRate.value = .97 + Math.random() * .06; g.gain.value = v; n.connect(g).connect(this.small); n.start(C.currentTime + at)
   }
 }
