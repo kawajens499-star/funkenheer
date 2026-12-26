@@ -5,7 +5,7 @@ import fxUrl from './gfx/fx.webp'
 import atlas from './gfx/atlas.json'
 export interface Frame { t: number; u: number; v: number; uw: number; vh: number; ox: number; oy: number; w: number; h: number }
 export const frames: Record<string, Frame[]> = {}
-const TAU = Math.PI * 2, FONT = "Funken, sans-serif"
+const TAU = Math.PI * 2, FONT = "Schrift, sans-serif"
 const load = async (url: string) => { const i = new Image(); i.src = url; await i.decode(); return i }
 export async function loadTexture(url: string, premult = false) {
   const t = new T.Texture(await load(url)); t.colorSpace = T.NoColorSpace; t.premultiplyAlpha = premult; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.needsUpdate = true; return t
@@ -26,7 +26,7 @@ function painted() {
   }
   const rad = (r: number, stops: [number, string][]) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, r); for (const [p, k] of stops) g.addColorStop(p, k); return g }
   let sd = 5; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647
-  for (const g of '0123456789+−x%') cell('g' + g, 116, 150, () => { c.font = `800 136px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 26; c.strokeStyle = '#2b1430'; c.strokeText(g, 0, 6); c.lineWidth = 14; c.strokeText(g, 0, 14); const l = c.createLinearGradient(0, -60, 0, 60); l.addColorStop(0, '#fff'); l.addColorStop(.6, '#fff'); l.addColorStop(1, '#d9dcec'); c.fillStyle = l; c.fillText(g, 0, 6) })
+  for (const g of '0123456789+−x%') cell('g' + g, 116, 150, () => { c.font = `122px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 26; c.strokeStyle = '#2b1430'; c.strokeText(g, 0, 6); c.lineWidth = 14; c.strokeText(g, 0, 14); const l = c.createLinearGradient(0, -60, 0, 60); l.addColorStop(0, '#fff'); l.addColorStop(.6, '#fff'); l.addColorStop(1, '#d9dcec'); c.fillStyle = l; c.fillText(g, 0, 6) })
   cell('pane', 512, 220, (_, w, h) => { // leuchtendes Glas
     const l = c.createLinearGradient(0, -h / 2, 0, h / 2); l.addColorStop(0, 'rgba(255,255,255,.95)'); l.addColorStop(.5, 'rgba(225,235,255,.62)'); l.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = l; c.fillRect(-w / 2, -h / 2, w, h)
     c.fillStyle = 'rgba(255,255,255,.28)'; for (const x of [-190, -120, 60, 105]) { c.beginPath(); c.moveTo(x, -h / 2); c.lineTo(x + 34, -h / 2); c.lineTo(x - 50, h / 2); c.lineTo(x - 84, h / 2); c.fill() }

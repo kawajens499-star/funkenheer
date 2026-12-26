@@ -3,7 +3,7 @@
 import sys; sys.path.insert(0, '.')
 from lib import *
 import bmesh, colorsys
-JOB = sys.argv[1]; PLACE = sys.argv[2] if len(sys.argv) > 2 else 'damm'; SUF = '' if PLACE == 'damm' else '-' + PLACE; DORF = PLACE == 'dorf'; GRAB = PLACE == 'friedhof'; P = 36.0; s = reset(24 if JOB != 'preview' else 16, -.05); s.world.node_tree.nodes['Background'].inputs[1].default_value = .8; rnd = random.Random(5); W = lambda a, b: rnd.uniform(a, b)
+JOB = sys.argv[1]; PLACE = sys.argv[2] if len(sys.argv) > 2 else 'damm'; SUF = '' if PLACE == 'damm' else '-' + PLACE; DORF = PLACE == 'dorf'; GRAB = PLACE == 'friedhof'; EIS = PLACE == 'mine'; P = 36.0; s = reset(24 if JOB != 'preview' else 16, -.05); s.world.node_tree.nodes['Background'].inputs[1].default_value = .8; rnd = random.Random(5); W = lambda a, b: rnd.uniform(a, b)
 COL = s.collection
 def periodic(m, scale=1.0):
     """Koordinaten, die sich in y alle P Meter nahtlos wiederholen"""
@@ -41,6 +41,7 @@ ROAD, WALLS, PROPS, GROUND, SCAT = [], [], [], [], []
 stone = nmat('stein', [0x66585f, 0x93807c, 0xb59f8b], 1.6, .5, .8, .24, dist=.03, second=(0x8a8f45, .60)); wallm = nmat('mauer', [0x74666c, 0xa08d87, 0xc2ad99], 1.3, .6, .85, .16, second=(0x7f8f3c, .52), dist=.04)
 earth = nmat('erde', [0x4d3b36, 0x6b5546, 0x75703c], 1.2, .8, .95)
 if GRAB: stone = nmat('stein', [0x3f4152, 0x5d6072, 0x7d8290], 1.5, .7, .85, .3, dist=.04, second=(0x4f6a4a, .5)); wallm = nmat('mauer', [0x4a4a5c, 0x6c6d80, 0x8f92a0], 1.3, .7, .9, .2, second=(0x51694a, .48), dist=.05); earth = nmat('erde', [0x23222c, 0x34323c, 0x46503c], 1.2, .8, .95)
+if EIS: stone = nmat('stein', [0x44536c, 0x5a6b85, 0x71839c], 1.5, .5, .8, .16, dist=.03, second=(0xaec6d8, .66)); wallm = nmat('mauer', [0x3a465e, 0x596a86, 0x7f92ab], 1.1, .7, .85, .18, second=(0xe6f3fa, .46), dist=.05); earth = nmat('erde', [0x2b3448, 0x3e4a62, 0xb9cddc], 1.1, .7, .9)
 if DORF: earth = nmat('erde', [0x7a5a3a, 0x9c774e, 0xb8935f], .9, 1.0, .95, dist=.06, second=(0xa5854f, .62))
 leafc = [mat('l%d' % i, c, .7) for i, c in enumerate([0xe8862a, 0xf0ad35, 0xc9502a, 0xd8c04a])]
 def leaf_mesh():
@@ -78,7 +79,7 @@ if JOB in ('road', 'preview'):
             o = [link('st', me, stone, (cx, y + d, -.13 + z), r) for d in ((0,) if 2 < i < n - 3 else (-P, 0, P))]; ROAD += o; x += w
     if PLACE == 'damm': leaves(260, -5.4, -3.2, .05, 2.2); leaves(260, 5.4, 3.2, .05, 2.2); leaves(90, -5, 5, .05)
     if GRAB: leaves(60, -5.4, -3.6, .05, 2.2); leaves(60, 5.4, 3.6, .05, 2.2)
-    tuft = mat('halm', 0x4a6048 if GRAB else 0x86953c, .8, col2=0x6d8468 if GRAB else 0xb0a645, noise_scale=2)
+    tuft = mat('halm', 0x4a6048 if GRAB else 0xbfe0ee if EIS else 0x86953c, .8, col2=0x6d8468 if GRAB else 0xf2fbff if EIS else 0xb0a645, noise_scale=2)
     for _ in range(260):
         sd = rnd.choice((-1, 1)); x = sd * (5.55 - abs(rnd.gauss(0, .5))); y = W(-P / 2, P / 2)
         t = bpy.data.meshes.new('t'); v = []; f = []
@@ -95,6 +96,12 @@ def walls():
                 y = -P / 2 + i * 2 + .5; WALLS.append(link('p', bevel_box(.24, .24, 1.25, .05, 1, .03), zw, (sd * 5.95, y, .5), (W(-.05, .05), W(-.05, .05), W(-.2, .2))))
                 if (i + (4 if sd > 0 else 0)) % 9 == 8: continue
                 for z in (.42, .86): WALLS.append(link('l', bevel_box(.1, 2.12, .2, .03, 1, .02), zw, (sd * 5.92, y + 1, z), (W(-.035, .035), 0, 0)))
+        return
+    if EIS: # Stollenrand: grobe Felsen und Stützbalken
+        ho = nmat('balken', [0x53341f, 0x7c5230, 0xa3733f], 2.4, .5, .85, .25)
+        for sd in (-1, 1):
+            for i in range(24): y = -P / 2 + (i + .5) * 1.5; k = W(.75, 1.15); WALLS.append(link('w', bevel_box(k, k * 1.25, W(.7, 1.3), .16, 1, .16), wallm, (sd * W(6.0, 6.25), y, .25), (W(-.2, .2), W(-.2, .2), W(0, 3))))
+            for y in (-13.5, -4.5, 4.5, 13.5): WALLS.append(link('p', bevel_box(.42, .42, 3.6, .06, 1, .03), ho, (sd * 6.35, y, 1.6), (0, sd * -.06, 0))); WALLS.append(link('q', bevel_box(.36, 1.5, .36, .05, 1, .02), ho, (sd * 6.3, y, 3.3)))
         return
     if GRAB: # niedrige, teils eingestürzte Mauer mit Pfeilern
         for sd in (-1, 1):
@@ -114,6 +121,7 @@ def walls():
 # ── Gelände ──
 def h(x, y):
     a = y * 2 * math.pi / P; b = .45 * math.sin(a * 2 + x * .5) + .35 * math.cos(a * 3 - x * .33) + .3 * math.sin(a + x)
+    if EIS: q = max(0, abs(x) - 9.5 - .8 * math.sin(a * 2 + (1 if x > 0 else 3))); return -.15 + b * .15 + min(9, q * 1.5 + max(0, math.sin(x * 1.3 + a * 5)) * q * .22)
     if DORF: return -.16 + b * .12 + max(0, abs(x) - 10) * .05
     if GRAB: return -.2 + b * .22 + max(0, abs(x) - 12) * .1
     if x < 0: return -2.5 + b * .5 - max(0, min(1, (-x - 8.6 + math.sin(a * 2) * .9 + math.sin(a * 5) * .35) / 2.2)) * 1.6 + max(0, (-x - 19 + math.sin(a * 3)) / 3) * 1.9
@@ -130,6 +138,7 @@ def terrain(sd, step):
 grass = nmat('wiese', [0x5f7a2e, 0x86983a, 0xb5a83f, 0xc99a3c], .55, .5, .95, dist=.05); shore = None
 if DORF: grass = nmat('wiese', [0x6f8f35, 0x93a93f, 0xc9b54e, 0xe0c05a], .5, .5, .95, dist=.05)
 if GRAB: grass = nmat('wiese', [0x2c3b33, 0x40543f, 0x58694a, 0x6c6a4c], .6, .7, .95, dist=.06)
+if EIS: grass = nmat('wiese', [0x3c4a64, 0x5d7090, 0xa9c3d8, 0xeaf6fc], .5, .7, .9, dist=.08, second=(0xecf7fd, .5))
 shore = nmat('ufer', [0x8a7550, 0xb59a68, 0xd0b983], .9, .5, .95)
 def water_mat():
     m = nmat('wasser', [0x0f6f86, 0x1d95a0, 0x46bdb4], .35, .35, .12, detail=3, dist=.05); return m
@@ -172,7 +181,24 @@ def props_friedhof():
     for i, (x, y) in enumerate([(9.2, -10), (-9.6, 0.5), (9.8, 4.2), (-9.2, 16), (18, -3), (-18.5, 3), (20, 14), (-20, -14), (17.5, -14), (-18, 12)]): kit(('tree_dead_large', 'tree_dead_medium')[i % 2] + '.gltf', (x, y, h(x, y) - .1), 1.5, W(0, 6))
     for i in range(10): sd = 1 if i % 2 else -1; x = sd * W(20, 24); y = -P / 2 + (i + .5) * 3.6; kit('tree_pine_orange_large.gltf' if i % 3 == 0 else 'tree_pine_yellow_large.gltf', (x, y, h(x, y) - .1), 1.7, W(0, 6))
     for sd, y in ((-1, -9), (1, -9), (-1, 9), (1, 9)): kit('lantern_standing.gltf', (sd * 6.05, y, 2.08), 1.5)
+def props_mine():
+    ice = [mat('eis%d' % i, c, .15, e) for i, (c, e) in enumerate([(0x52c8f2, 1.2), (0x8fe4ff, .9), (0x2f9fe0, 1.6)])]
+    def kristall(x, y, k, n=5):
+        for i in range(n): a = W(0, 6.3); r = W(0, .5) * k; bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=W(.2, .42) * k, radius2=.06 * k, depth=W(1.3, 3) * k, location=(x + math.cos(a) * r, y + math.sin(a) * r, h(x, y) + .7 * k), rotation=(math.sin(a) * -W(.1, .55), math.cos(a) * W(.1, .55), a)); o = bpy.context.object; o.data.materials.append(rnd.choice(ice)); PROPS.append(o)
+    for x, y, k in [(8, -15, 1), (-8.2, -9, 1.3), (8.6, -6.5, .8), (-7.9, 1, .8), (8.2, 3.5, 1.4), (-8.6, 8.5, 1.1), (8, 11, .8), (-8, 15.5, 1), (12, -11, 1.8), (-12.5, -3, 1.9), (12.5, 8, 2), (-12, 13, 1.7), (16, 0, 2.2), (-16.5, -12, 2.2), (-17, 6, 2)]: kristall(x, y, k)
+    rock = nmat('fels', [0x3a465e, 0x596a86, 0x8296b0], 1.0, .7, .85, .18, second=(0xeaf6fc, .45))
+    for i in range(46):
+        sd = 1 if i % 2 else -1; x = sd * W(7.6, 20); y = W(-P / 2 + 1, P / 2 - 1); r = W(.4, 1.5) * (1 if abs(x) < 10 else 1.5); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
+        for v in bm.verts: v.co *= W(.78, 1.15); v.co.z *= .85
+        bmesh.ops.dissolve_limit(bm, angle_limit=.35, verts=bm.verts, edges=bm.edges); bmesh.ops.triangulate(bm, faces=bm.faces); me = bpy.data.meshes.new('fels'); bm.to_mesh(me); bm.free(); PROPS.append(link('fels', me, rock, (x, y, h(x, y) + r * .15)))
+    ho = nmat('schwelle', [0x4a2f1e, 0x73492b, 0x96683c], 2.4, .5, .85, .25); ei = mat('schiene', 0x6d7488, .35, metal=.7)
+    for i in range(36): PROPS.append(link('s', bevel_box(1.7, .3, .12, .03, 1, .02), ho, (-7.9, -P / 2 + i + .5, .06)))
+    for d in (-.5, .5): PROPS.append(link('s', bevel_box(.1, P, .12, .01, 1), ei, (-7.9 + d, 0, .18)))
+    for x, y, f, k, a in [(8.4, -10.5, 'crates_stacked', .8, .3), (8.2, 7.6, 'barrel_large', .8, 0), (9.3, 7, 'barrel_small', .9, 0), (8.3, 15.5, 'box_large', .8, .5), (9.6, -1.5, 'rubble_large', .9, 1), (-10, -14.5, 'rubble_half', .9, 2), (-10, 4.5, 'keg', .8, 1.4)]: kit(f + '.gltf.glb', (x, y, h(x, y)), k, a)
+    for sd in (-1, 1):
+        for y in (-13.5, -4.5, 4.5, 13.5): kit('lantern_hanging.gltf', (sd * 5.85, y, 2.2), 1.5, 0) if False else kit('torch_mounted.gltf.glb', (sd * 6.05, y, 2.1), 1.1, math.pi / 2 * sd)
 def props():
+    if EIS: return props_mine()
     if DORF: return props_dorf()
     if GRAB: return props_friedhof()
     trunk = None
@@ -200,7 +226,7 @@ def ground():
             o.data.materials.append(grass); o.data.materials.append(shore)
             for p in o.data.polygons: p.material_index = 1 if -3.6 < p.center.z < -2.62 and p.center.x < -7.6 else 0
     if PLACE == 'damm': w = bpy.data.meshes.new('wasser'); w.from_pydata([(-25.4, -P / 2 - 2, -3.0), (-7, -P / 2 - 2, -3.0), (-7, P / 2 + 2, -3.0), (-25.4, P / 2 + 2, -3.0)], [], [(0, 1, 2, 3)]); GROUND.append(link('wasser', w, water_mat()))
-    tuft = [mat('h%d' % i, c, .85) for i, c in enumerate([0x3f5542, 0x566a4c, 0x6f7353] if GRAB else [0x7f9436, 0xa3a340, 0xc4a942])]; fl = [mat('b%d' % i, c, .6) for i, c in enumerate([0xffffff, 0xffd84a, 0xe86a7a])]
+    tuft = [mat('h%d' % i, c, .85) for i, c in enumerate([0x3f5542, 0x566a4c, 0x6f7353] if GRAB else [0xcfe6f2, 0xeaf6fc, 0x9fc4da] if EIS else [0x7f9436, 0xa3a340, 0xc4a942])]; fl = [mat('b%d' % i, c, .6) for i, c in enumerate([0xffffff, 0xffd84a, 0xe86a7a])]
     ts = []
     for q in range(9):
         t = bpy.data.meshes.new('t'); v = []; f = []
@@ -208,7 +234,7 @@ def ground():
         t.from_pydata(v, [], f); t.materials.append(tuft[q % 3]); ts.append(t)
     fm = []
     for m in fl: bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, radius=.09, segments=6); t = bpy.data.meshes.new('fl'); bm.to_mesh(t); bm.free(); t.materials.append(m); fm.append(t)
-    for i in range(5200):
+    for i in range(1500 if EIS else 5200):
         x = rnd.choice((-1, 1, 1)) * W(6.6, 25); y = W(-P / 2, P / 2); z = h(x, y)
         if z < -2.75 and x < 0: continue
         me = rnd.choice(ts) if rnd.random() < .93 else rnd.choice(fm); SCAT.append(link('g', me, None, (x, y, z + (.25 if me in fm else 0)), (0, 0, W(0, 6)), (W(.7, 1.4),) * 3))

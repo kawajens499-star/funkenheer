@@ -98,3 +98,18 @@ def king():
     for s in (-1, 1): e = mesh_obj('uv_sphere', em, segments=10, ring_count=6, radius=.1); attach(e, arm, 'head', (s * .2, .42, .53))
     cp = mat('mantel', 0x7a0f1e, .7, col2=0x4d0a1c, noise=.3, noise_scale=3); m = mesh_obj('cube', cp, size=1); attach(m, arm, 'chest', (0, -.45, -.5), (12, 0, 0)); m.scale = (1.5, 1.9, .1); md = m.modifiers.new('b', 'BEVEL'); md.width = .04
     return arm, a, o
+
+def spearman():
+    arm, a, o = grunt(1); hide(o, ['Skeleton_Axe'])
+    for x in list(bpy.data.objects):
+        if 'Skeleton_Axe' in x.name: bpy.data.objects.remove(x)
+    wd, st = mat('speer', 0x7a4a28, .6), mat('spitze', 0xf2f4ff, .25, metal=.6); sp = tube([(0, 0, -1.3), (0, 0, 0), (0, 0, 2.5)], [.055, .06, .055], wd); sp.name = 'speerschaft'; attach(sp, arm, 'chest', (-.78, -.1, .35), (-90, 0, 0), 1)
+    c = mesh_obj('cone', st, vertices=4, radius1=.2, radius2=0, depth=.8); c.parent = sp; c.location = (0, 0, 2.85); rd = mat('wimpel', 0xe0202c, .7); t = mesh_obj('cone', rd, vertices=4, radius1=.26, radius2=.05, depth=.34); t.parent = sp; t.location = (0, 0, 2.35)
+    k = tube([(0, .9, .3), (0, 1.45, .1), (0, 1.3, -.45), (0, .75, -.8)], [.08, .17, .16, .03], rd); attach(k, arm, 'head'); return arm, a, o
+def giant():
+    o, a = load(find('Barbarian.glb')); arm = rig(o); hide(o, ['1H_Axe', '1H_Axe_Offhand', '2H_Axe', 'Mug', 'Barbarian_Round_Shield'])
+    paint(o, 'Barbarian_Cape', mat('umhang', 0x2aa6e0, .75, col2=0x1d6fb8, noise=.2)); recolor([x for x in o if x.type == 'MESH' and 'Cape' not in x.name], sat=.75, val=1.1); gear('axe_2handed.gltf', arm, 'handslot.r', scale=1.35)
+    ice = mat('eishorn', 0x8fe4ff, .15, .8)
+    for s in (-1, 1):
+        for (x, y, z, l) in [(.45, .42, 0, .75), (.62, .25, .1, .55), (.5, .3, -.25, .6)]: c = mesh_obj('cone', ice, vertices=5, radius1=.17, radius2=0, depth=l); attach(c, arm, 'chest', (s * x, y + l * .3, z), (-90, s * -28, 0))
+    return arm, a, o

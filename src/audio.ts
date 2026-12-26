@@ -72,6 +72,19 @@ export class Sound {
       case 'guardIn': this.duck(.25, .7); this.s('roar', { v: .8, rate: 1.1, big: true }); this.s('slam', { v: .8, rate: 1.1, big: true }); break
       case 'guardHit': this.duck(.15, .5); this.s('slam', { v: 1, rate: .9, big: true }); this.s('gateBad', { v: .6, big: true }); break
       case 'guardDead': this.duck(.15, .8); this.s('roar', { v: .7, rate: .85, big: true }); this.s('boom', { v: .9, big: true }); this.s('blast', { v: .6, at: .18, big: true }); break
+      case 'ram': case 'gateRam': this.duck(.15, .5); this.s('slam', { v: 1, rate: k === 'ram' ? 1.05 : .75, big: true }); this.s('boom', { v: .9, rate: k === 'ram' ? 1 : .7, big: true }); this.s('wood', { v: .7, rate: .5, at: .04, big: true }); if (k === 'gateRam') { this.s('crack', { v: .8, rate: .7, at: .05, big: true }); this.s('fly', { v: .6, rate: .8, at: .3, big: true }) } break
+      case 'shot': if (this.gate(k, .08)) { this.duck(.4, .2); this.s('slam', { v: .7, rate: 1.15 * r(.1), pan, big: true }); this.s('boom', { v: .45, rate: 1.2 * r(.15), pan, big: true }) } break
+      case 'holdIn': case 'fleeIn': this.duck(.3, .6); this.s('roar', { v: .7, rate: k === 'holdIn' ? 1.25 : .9, big: true }); this.s('slam', { v: .7, big: true }); break
+      case 'half50': this.s('crack', { v: .8, rate: 1.2, pan, big: true }); this.s('glass', { v: .5, rate: .7, pan }); break
+      case 'holdOut': case 'cartHome': case 'fleeOut': this.bells([0, 7, 12], .07, .25, .04); break
+      case 'breach': if (this.gate(k, .2)) this.s('gateBad', { v: .5, rate: 1.1 * r(.1), pan }); break
+      case 'ally': this.duck(.15, .8); this.s('shatter', { v: 1, rate: .6, pan, big: true }); this.s('crack', { v: .9, rate: .75, big: true }); this.s('roar', { v: .9, rate: .9, at: .25, big: true }); break
+      case 'allyHit': if (this.gate(k, .2)) this.s('slam', { v: .5, rate: 1.1 * r(.12), pan, big: true }); break
+      case 'cartHit': if (this.gate(k, .12)) this.s('wood', { v: .4, rate: .8 * r(.1), pan }); break
+      case 'cartDead': this.duck(.12, .6); this.s('blast', { v: 1, rate: .85, big: true }); this.s('ignite', { v: .6, at: .04, big: true }); break
+      case 'schild': this.duck(.4, .3); this.s('clang', { v: .8, rate: .8, big: true }); this.s('glass', { v: .5, rate: .8, big: true }); break
+      case 'herz': this.duck(.1, 1); this.s('ignite', { v: 1, rate: .8, big: true }); this.s('roar', { v: .5, rate: 1.4, at: .1, big: true }); this.bells([0, 4, 7, 12, 16, 19], .08, .3, .1); break
+      case 'ruf': this.s('roar', { v: .5, rate: 1.5, big: true }); this.s('land', { v: .5, at: .1, big: true }); break
       case 'gateOpen': this.s('wood', { v: .7, rate: .45, big: true }); this.s('slam', { v: .5, rate: .7, at: .75, big: true }); break
       case 'hex': this.s('hex', { v: .7, pan, big: true }); break
       case 'ui': this.s('wood', { v: .4, rate: 1.5, big: true }); break

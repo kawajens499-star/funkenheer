@@ -9,7 +9,7 @@ export const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let
 // ── Rechenhilfen: Zahlen richten sich nach der erwarteten Armee an dieser Stelle ──
 export const dps = (c: Ctx) => c.E * 1.35 * CFG.weapons[c.W].dmg * c.power
 export const hp = (c: Ctx, sec: number) => Math.max(8, Math.round(dps(c) * sec))
-export const foes = (c: Ctx, sec: number) => Math.max(4, Math.round(Math.min(280, dps(c) * sec * .5 / (2 * c.power) * c.d)))
+export const foes = (c: Ctx, sec: number) => Math.max(c.E < 8 ? 2 : 4, Math.round(Math.min(280, dps(c) * sec * .5 / (2 * c.power) * c.d)))
 export const add = (n: number): PanelDef => ({ op: 'add', n: Math.round(n) })
 export const pump = (c: Ctx, from: number, to: number, sec = 1.7): PanelDef => { from = Math.round(from); to = Math.max(from + 3, Math.round(to)); return { op: 'add', n: from, max: to, hits: +Math.max(1, dps(c) * sec / (to - from)).toFixed(1) } }
 const times = (c: Ctx): PanelDef => { const k = c.g / c.E; return { op: 'mul', n: k > .75 ? 2 : k > .4 ? 1.5 : k > .24 ? 1.3 : 1.2 } }

@@ -24,6 +24,7 @@ public final class Spiel extends Activity {
     playing = up.current();
     web = new WebView(this); web.setBackgroundColor(Color.BLACK); web.setOverScrollMode(View.OVER_SCROLL_NEVER); setContentView(web); full();
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100);
+    web.addJavascriptInterface(new App(), "App");
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(HOME); }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -36,6 +37,13 @@ public final class Spiel extends Activity {
     });
     web.loadUrl(HOME);
     if (playing > Adresse.VERSION) watch(web, playing, 0);
+  }
+  /** Vom Spiel aus erreichbar: öffnet das Teilen-Menü des Handys mit einem Text. Mehr kann die Seite nicht */
+  private final class App {
+    @JavascriptInterface public void teilen(String text) {
+      if (text == null || text.length() > 200000) return;
+      main.post(() -> { if (!isDestroyed()) startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Spieldaten teilen")); });
+    }
   }
   /** Eine geladene Version, die nach 40 Sekunden im Vordergrund nicht bereit ist, wird zurückgenommen */
   private void watch(WebView w, int v, int n) {

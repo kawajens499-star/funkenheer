@@ -92,3 +92,60 @@ if job == 'neu':
         else: # Schild
             P2 = [(-.5, 2.45), (0, 2.55), (.5, 2.45), (.5, 1.95), (.3, 1.6), (0, 1.32), (-.3, 1.6), (-.5, 1.95)]; me = bpy.data.meshes.new('sch'); me.from_pydata([(x, y, z - .02) for y in (-.2, -.05) for x, z in P2], [], [tuple(range(8)), tuple(range(15, 7, -1))] + [(i, i + 8, (i + 1) % 8 + 8, (i + 1) % 8) for i in range(8)]); me.materials.append(w); link('sch', me) if 'link' in globals() else bpy.context.scene.collection.objects.link(bpy.data.objects.new('sch', me)); put('cube', mat('b2', 0x2f8fb5, .6), (0, -.22, 1.95), scale=(.13, .06, .85)); put('cube', mat('b2', 0x2f8fb5, .6), (0, -.22, 2.08), scale=(.7, .06, .13))
         shot(n, 0, 40, 3.2, 260, 1.4)
+
+if job == 'mehr':
+    ice = mat('eisblock', 0x7fd8ff, .12, .35, col2=0xd8f6ff, noise=.15, noise_scale=1.2); ice2 = mat('eis2', 0x3fa8e8, .12, .6)
+    clear(); from figures import giant; arm, a, o = giant(); q = arm
+    while q.parent: q = q.parent
+    q.scale = (1.25,) * 3; pose(arm, a['2H_Melee_Idle'], 3)
+    g = bpy.data.materials.new('glas'); g.use_nodes = True; n = g.node_tree; b = n.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.35, .8, 1, 1); b.inputs['Roughness'].default_value = .08; b.inputs['Alpha'].default_value = .2; b.inputs['Emission Color'].default_value = (.2, .6, .9, 1); b.inputs['Emission Strength'].default_value = .25
+    from mathutils import noise as ns
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.75, location=(0, 0, 1.6)); k = bpy.context.object; k.scale = (1, .8, 1.15); k.data.materials.append(g)
+    for v in k.data.vertices: v.co *= 1 + .3 * ns.noise(v.co * 1.4)
+    d = k.modifiers.new('d', 'DECIMATE'); d.ratio = .35
+    for i in range(16): w = i / 16 * 6.283; l = random.uniform(.9, 2.2) * (.55 if math.sin(w) < -.2 else 1.1); put('cone', random.choice((ice, ice2)), (math.cos(w) * 1.55, math.sin(w) * 1.2, l * .3), (math.sin(w) * -.5, math.cos(w) * .5, 0), vertices=5, radius1=.42, radius2=0, depth=l)
+    shot('eis', 0, 44, 6.4, 460, 1.4)
+    clear(); br = mat('ramm', 0x6e4426, .8, col2=0x9a6638, noise=.25, noise_scale=2)
+    put('cylinder', br, (0, 0, .95), (math.pi / 2, 0, 0), vertices=14, radius=.5, depth=5); put('cone', iron, (0, 2.95, .95), (-math.pi / 2, 0, 0), vertices=10, radius1=.62, radius2=.2, depth=.95); put('cylinder', iron, (0, 2.4, .95), (math.pi / 2, 0, 0), vertices=14, radius=.6, depth=.4)
+    for y in (-1.8, -.5, .9): put('torus', iron, (0, y, .95), (math.pi / 2, 0, 0), major_radius=.52, minor_radius=.07); put('cylinder', wood2, (0, y + .3, .9), (0, math.pi / 2, 0), vertices=8, radius=.1, depth=3)
+    for s2 in (-1, 1): tube([(s2 * .2, 2.9, 1.3), (s2 * .85, 2.7, 1.5), (s2 * .95, 3.3, 1.3)], [.18, .13, .02], bone)
+    shot('ramme', 0, 57, 6.6, 460, .8)
+    clear()
+    for x in (-1, 1):
+        for y in (-.8, .8): put('cube', wood2, (x, y, 1), scale=(.2, .2, 2.1), bev=.03)
+    for z in (.1, 2.05): put('cube', wood, (0, 0, z), scale=(2.3, 1.9, .18), bev=.04)
+    for i in range(5):
+        for y in (-.85, .85): put('cylinder', iron, (-.66 + i * .33, y, 1), vertices=8, radius=.055, depth=1.9)
+    for y in (-.4, 0, .4):
+        for x in (-1.02, 1.02): put('cylinder', iron, (x, y, 1), vertices=8, radius=.055, depth=1.9)
+    shot('kaefig', 0, 44, 3.8, 300, 1)
+if job == 'icon': # Symbole fürs Menü
+    def kit(f, k, rot, loc=(0, 0, 0)):
+        ob, _ = load(find(f)); r = [x for x in ob if x.parent is None][0]; r.scale = (k,) * 3; r.rotation_mode = 'XYZ'; r.rotation_euler = rot; r.location = loc; bpy.context.view_layer.update(); return ob
+    F.hide_render = True
+    def ico(n, size, z, pitch=14): camera(pitch, size, 256, 256, (0, 0, z)); render(f'{OUT}icon-{n}.png')
+    gold = mat('gold2', 0xffb41e, .3, metal=.3, emit=.25)
+    clear(); put('cylinder', gold, (0, 0, 1), (math.pi / 2, 0, .35), vertices=32, radius=1, depth=.28, bev=.06); put('torus', gold, (.05, -.14, 1), (math.pi / 2, 0, .35), major_radius=.82, minor_radius=.07); put('cone', mat('funke', 0xff6a1a, .4, .8), (.06, -.2, 1), (0, 0, .35), scale=(.5, .3, .62), vertices=4, radius1=.8, depth=1.3); ico('muenze', 2.35, 1)
+    clear(); [x.data.materials.clear() or x.data.materials.append(mat('schildblau', 0x1a9fd0, .45, col2=0x35c4ea, noise=.1)) for x in kit('shield_square_color.gltf', 1.55, (0, 0, math.pi + .1), (0, .25, 1)) if x.type == 'MESH']; put('uv_sphere', gold, (0, -.02, 1.35), radius=.3); kit('sword_1handed.gltf', 1.25, (0, math.radians(42), 0), (-.75, -.35, .2)); kit('sword_1handed.gltf', 1.25, (0, math.radians(-42), 0), (.75, -.4, .2)); ico('lager', 3.3, 1)
+    clear(); pg = mat('papier', 0xf2d9a0, .85, col2=0xd9b56e, noise=.2, noise_scale=2)
+    for i in range(3): put('cube', pg, (-.72 + i * .72, .1 * (i % 2), 1), (0, 0, (.35, -.35, .35)[i]), (.78, .05, 1.7))
+    for i in range(5): put('cube', mat('weg', 0xa8552a, .8), (-.75 + i * .3, -.12 - .05 * (i % 2), .55 + i * .17), (0, -.5, 0), (.2, .06, .09))
+    for r in (.75, -.75): put('cube', red, (.72, -.2, 1.45), (0, r, 0), (.5, .08, .13))
+    ico('karte', 2.6, 1)
+    clear(); kit('trunk_large_A.gltf.glb', 1.0, (0, 0, -.45)); ico('truhe', 2.8, .7, 24)
+    clear(); put('cylinder', wood2, (-.65, 0, 1), vertices=9, radius=.09, depth=2.6); f = put('cube', red, (.12, 0, 1.6), scale=(1.4, .08, 1.0)); skull(.1, 1.6, -.12, .8); ico('fahne', 2.8, 1)
+    clear(); put('uv_sphere', mat('kopf', 0xffe9b8, .5), (0, 0, 1.15), scale=(.85, .7, .75)); put('cube', mat('kopf', 0xffe9b8, .5), (0, -.1, .5), scale=(.85, .7, .5), bev=.1)
+    for d in (-.33, .33): put('uv_sphere', mat('hohl', 0x2a0d18, .9), (d, -.6, 1.1), scale=(.22, .14, .26))
+    for d in (-.2, 0, .2): put('cube', mat('hohl', 0x2a0d18, .9), (d, -.48, .42), scale=(.05, .1, .3))
+    ico('schaedel', 2.3, .95)
+
+if job == 'app': # App-Symbol: Rammbock schräg von vorn
+    F.hide_render = True; clear(); br = mat('ramm2', 0x8a5228, .75, col2=0xb87840, noise=.25, noise_scale=2); iron = mat('stahl', 0x5a6480, .32, metal=.55); gold = mat('gold3', 0xffb41e, .3, metal=.3, emit=.2)
+    def P(p, m, y, r, d, **k): put(p, m, (0, y, 0), (math.pi / 2, 0, 0), **k)
+    put('cylinder', br, (0, 1.6, 0), (math.pi / 2, 0, 0), vertices=18, radius=.95, depth=5)
+    put('cylinder', iron, (0, -.9, 0), (math.pi / 2, 0, 0), vertices=18, radius=1.06, depth=.7, bev=.08); put('cone', iron, (0, -1.75, 0), (math.pi / 2, 0, 0), vertices=18, radius1=1.0, radius2=.45, depth=1.05); put('uv_sphere', iron, (0, -2.25, 0), scale=(.5, .42, .5))
+    put('torus', gold, (0, -.55, 0), (math.pi / 2, 0, 0), major_radius=1.07, minor_radius=.13)
+    for s2 in (-1, 1):
+        tube([(s2 * .75, -.9, .5), (s2 * 1.9, -1.0, 1.15), (s2 * 2.45, -1.5, .5), (s2 * 1.95, -2.3, .15), (s2 * 1.6, -2.75, .7)], [.42, .4, .3, .17, .02], bone); put('uv_sphere', mat('auge', 0xffd23a, .4, 1.6), (s2 * .42, -1.75, .52), scale=(.2, .14, .15)); put('cube', mat('braue', 0x2c3044, .4, metal=.4), (s2 * .45, -1.86, .74), (0, s2 * -.45, 0), (.62, .3, .16), bev=.05)
+    o = bpy.data.objects['c'] if 'c' in bpy.data.objects else None
+    camera(24, 6.1, 512, 512, (0, -1.2, .15)); render(f'{OUT}app.png')

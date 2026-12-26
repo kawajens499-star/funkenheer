@@ -15,6 +15,9 @@ import props2 from './gfx/props-dorf.webp'
 import road3 from './gfx/road-friedhof.webp'
 import ground3 from './gfx/ground-friedhof.webp'
 import props3 from './gfx/props-friedhof.webp'
+import road4 from './gfx/road-mine.webp'
+import ground4 from './gfx/ground-mine.webp'
+import props4 from './gfx/props-mine.webp'
 import bossUrl from './gfx/bossTex.webp'
 T.ColorManagement.enabled = false // Farben sind schon fertig berechnet und werden unverändert ausgegeben
 
@@ -25,6 +28,7 @@ const QUALITY = [{ px: 2, fx: 1 }, { px: 1.6, fx: 1 }, { px: 1.35, fx: .75 }, { 
 const PLACES: Record<PlaceId, { tex: string[]; geo: string; lamps: number[][] }> = {
   damm: { tex: [roadUrl, groundUrl, propsUrl], geo: '', lamps: [[-4.75, -13.5, 2.35], [-4.75, 4.5, 2.35], [4.75, -4.5, 2.35], [4.75, 13.5, 2.35]] },
   dorf: { tex: [road2, ground2, props2], geo: '-dorf', lamps: [[-5.2, -7, 2.1], [5.2, 1, 2.1], [-5.2, 11, 2.1]] },
+  mine: { tex: [road4, ground4, props4], geo: '-mine', lamps: [[-5.9, -13.5, 2.7], [5.9, -13.5, 2.7], [-5.9, -4.5, 2.7], [5.9, -4.5, 2.7], [-5.9, 4.5, 2.7], [5.9, 4.5, 2.7], [-5.9, 13.5, 2.7], [5.9, 13.5, 2.7]] },
   friedhof: { tex: [road3, ground3, props3], geo: '-friedhof', lamps: [[-6, -9, 2.6], [6, -9, 2.6], [-6, 9, 2.6], [6, 9, 2.6]] },
 }
 const P = 36, rand = (a: number, b: number) => a + Math.random() * (b - a), white = 0xffffff
@@ -37,7 +41,7 @@ const panelText = (p: Panel) => p.def.op === 'mul' ? (p.def.n < 1 ? '−' + Math
 const panelColor = (p: Panel) => p.def.op === 'add' ? (p.value < 0 ? 0xff3352 : 0x22b8f0) : p.def.op === 'mul' ? p.def.n < 1 ? 0xff3352 : 0x9a5cff : 0xffa41c
 
 export const SPRITE: Record<TroopId, string> = { bow: 'unit', sword: 'sword', knight: 'knight', mage: 'mage' }
-const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shaman' } as Record<string, string>
+const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shaman', spear: 'spear' } as Record<string, string>
 export class View {
   fx = new Effects(); r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(55, 1, 2, 110); time = 0; unitsPerPixel = .02; scaleCam = 1; quality = 0; fps = 60; low = 0
   private doors: T.Mesh[] = []; place: PlaceId | '' = ''; private want: PlaceId = 'damm'; private sets: { o: T.InstancedMesh; m: T.MeshBasicMaterial }[] = []; private chaseK = 0; private world = 0xffffff
@@ -83,7 +87,8 @@ export class View {
   }
   squad: TroopId[] = ['bow']
   punch(n: number) { this.kick = Math.min(1.3, this.kick + n) }
-  shake(n: number) { this.trauma = Math.min(1, this.trauma + n * CFG.feel.shake) }
+  /** Kleine Treffer summieren sich nur bis zu einem leichten Zittern, große dürfen kurz mehr */
+  shake(n: number) { const v = n * CFG.feel.shake, top = v < .45 ? .34 : .8; this.trauma = Math.max(this.trauma, Math.min(top, this.trauma + v * .7)) }
   tilt(n: number) { this.roll = n }
   bossSlam() { this.slamT = 0 }
   reset() { this.fx.clear(); this.kick = this.trauma = this.bossFall = this.camX = this.roll = this.far = this.chaseK = 0; this.slamT = 1; for (const r of this.rags) r.on = false }
@@ -102,20 +107,23 @@ export class View {
     if (this.slow >= 1) { this.fps = Math.round(this.count / this.slow); this.low = Math.round(1 / this.worst); this.worst = 0; if (this.fps < 56 && this.warm++ > 1 && this.quality < QUALITY.length - 1) { this.setQuality(this.quality + 1); this.warm = 0 } else if (this.fps >= 56) this.warm = Math.min(this.warm, 1); this.count = 0; this.slow = 0 }
 
     // ── Armee ──
-    const gateF = -this.castle.position.z - 1, open = this.stage || g.phase !== 'win' ? 0 : Math.max(0, Math.min(1, ((g.boss?.t ?? 9) - .5) / 1.1)), sw = open * open * (3 - 2 * open) * 1.75; this.doors.forEach((d, i) => { d.rotation.y = i ? -sw : sw })
-    G.hex(frames.soft[0], 0, .012, -gateF + 1.9, 17, 4.5, 0, 0x0c0814, 1, .62); if (open > 0) { G.hex(frames.glow[0], 0, .05, -gateF + 2, 9 * open, 15 * open, 0, 0xffa040, 1, .7 * open, 1); S.hex(frames.glow[0], 0, 2.6, -gateF - 1, 7 * open, 7 * open, 0, 0xffb050, 1, .45 * open, 1, 0) }
+    const gateF = -this.castle.position.z - 1, win = !this.stage && g.phase === 'win', gt = win ? g.gate : -1, open = gt < 0 ? 0 : Math.min(1, gt / .28), sw = open * (2 - open) * 1.75 + (gt > .28 ? Math.sin((gt - .28) * 16) * .12 * Math.exp(-(gt - .28) * 5) : 0); this.doors.forEach((d, i) => { d.rotation.y = i ? -sw : sw })
+    G.hex(frames.soft[0], 0, .012, -gateF + 1.9, 17, 4.5, 0, 0x0c0814, 1, .62); if (open > 0) for (let i = 0; i < 7; i++) S.hex(frames.white[0], 0, 2.8, -gateF - .7 - i * .8, 5.6, 6.4, 0, 0x07040c, 1, .16 + i * .07, 0, 0) // im Durchgang wird es nach hinten dunkel
     const won = g.phase === 'win' && g.speed < 2, bossT = g.phase === 'boss', lean = Math.max(-.22, Math.min(.22, (g.x - g.targetX) * .22)), F = frames, sh = F.soft[0], k0 = .61, fury = g.fury > 0
     const inGate = g.dist + g.rz * .3 > gateF; if (g.count > 0 && !inGate) G.hex(F.soft[0], g.x, .012, -g.dist, g.rx * 2.9 + 1, g.rz * 2.7 + 1, 0, 0x0a2430, 1, .42) // dunkler Grund unter der Armee
     for (const u of g.units) {
-      if (u.pop <= 0 || g.dist + u.f > gateF + 5.4) continue; const p = u.pop, n = SPRITE[u.kind], near = TROOPS[u.kind].melee, s = k0 * (p < 1 ? (p * 1.5 - p * p * .5) * (1 + Math.sin(p * 3.14) * .4) : 1), ph = u.phase / 6.283, z = -(g.dist + u.f) + u.recoil * .14, hit = u.swing < .3 && n !== 'unit'
-      const a = won ? F[n + '-cheer'] : hit ? F[n + '-hit'] : bossT && !u.out ? F[n + '-stand'] : n === 'unit' && u.since < .16 ? F['unit-runb'] : F[n + '-run'], sp = won ? 1.1 : bossT && !u.out ? .9 : g.phase === 'ready' ? 1.4 : 2.15, fr = hit ? a[Math.min(a.length - 1, Math.floor(u.swing / .3 * a.length))] : a[Math.floor((t * sp + ph) * a.length) % a.length], b = .9 + (ph * 7 % 1) * .2
+      if (u.pop <= 0 || g.dist + u.f > gateF + 5) continue; const ins = Math.max(0, Math.min(1, (g.dist + u.f - gateF) / 4.2)); const p = u.pop, n = SPRITE[u.kind], near = TROOPS[u.kind].melee, s = k0 * (p < 1 ? (p * 1.5 - p * p * .5) * (1 + Math.sin(p * 3.14) * .4) : 1), ph = u.phase / 6.283, z = -(g.dist + u.f) + u.recoil * .14, hit = u.swing < .3 && n !== 'unit'
+      const a = won ? F[n + '-cheer'] : hit ? F[n + '-hit'] : bossT && !u.out ? F[n + '-stand'] : n === 'unit' && u.since < .16 ? F['unit-runb'] : F[n + '-run'], sp = won ? 1.1 : bossT && !u.out ? .9 : g.phase === 'ready' ? 1.4 : 2.15, fr = hit ? a[Math.min(a.length - 1, Math.floor(u.swing / .3 * a.length))] : a[Math.floor((t * sp + ph) * a.length) % a.length], b = (.9 + (ph * 7 % 1) * .2) * (1 - ins * .95)
       const hop = won ? Math.max(0, Math.sin(t * 9 + u.phase)) * .35 : 0; G.put(sh, u.x + .13, .02, z - .05, .98, .66, 0, .05, .03, .1, .58)
-      S.put(fr, u.x, hop, z, s * (1 + u.recoil * .06), s * (1 - u.recoil * .08), near && u.out ? 0 : lean, fury ? b * 1.2 : b, fury ? b * 1.08 : b, fury ? b * .8 : b, 1, 0, u.flash * .75)
+      S.put(fr, u.x, hop, z, s * (1 + u.recoil * .06), s * (1 - u.recoil * .08), near && u.out ? 0 : lean, fury ? b * 1.2 : b, fury ? b * 1.08 : b, fury ? b * .8 : b, ins > .75 ? (1 - ins) * 4 : 1, 0, u.flash * .75)
     }
     if (g.count > 0 && !inGate) {
       const a = won ? F['captain-cheer'] : bossT ? F['captain-stand'] : F['captain-run'], z = -(g.dist + g.rz * .35), fr = a[Math.floor(t * (won ? 1 : bossT ? .8 : 1.7) * a.length) % a.length], fl = 1 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .06
       G.put(sh, g.x + .2, .02, z, 1.3, .9, 0, .08, .03, .12, .45); S.put(fr, g.x, 0, z, .7, .7, lean, 1.06, 1.06, 1.06, 1, 0, 0, 0, 1.35); const lx = g.x + .72, ly = 1.75; S.hex(F.glow[0], lx, ly, z, 2.1 * fl, 2.1 * fl, 0, 0xffb040, 1, .8, 1, 1.7); G.hex(F.glow[0], g.x + .2, .03, z, 8 * fl, 7 * fl, 0, fury ? 0xffb020 : 0xffa040, 1, (fury ? .75 : .3) * Math.min(1.3, this.lamp), 1)
     }
+    if (win && g.gate < .5 && (g.boss?.t ?? 0) > .7) { const f = g.dist + g.rz * .9 + 1.6 + (g.gate >= 0 ? -g.gate * 5 : 0), sh2 = Math.abs(Math.sin(t * 11)) * .1; G.put(F.soft[0], g.x + .3, .02, -f, 3.4, 6.4, 0, .05, .02, .08, .6 * (g.gate > 0 ? 1 - g.gate * 2 : 1)); S.put(F.ramme[0], g.x, .1 + sh2, -f, 1.05, 1.05, 0, 1.08, 1.08, 1.08, g.gate > 0 ? 1 - g.gate * 2 : 1, 0, 0, 0, .3) }
+    if (g.flow > .5 && g.phase === 'run') { const q = (g.flow - .5) * 2; G.hex(F.glow[0], g.x, .03, -g.dist - g.rz * .5, g.rx * 3.4, g.rz * 4, 0, 0x8fe8ff, 1, .6 * q, 1); if (Math.random() < q * dt * 34) this.fx.dust(g.x + rand(-g.rx, g.rx), -g.dist + g.rz, 1, 2.4, .7); for (let i = 0; i < 9; i++) { const y = (t * 2.6 + i * .37) % 1, s = i % 2 ? 1 : -1; S.hex(F.spark[0], g.x + s * (g.rx + .4 + (i * .53 % 1) * .8), .9 + (i * .71 % 1), -g.dist - 5 + y * 13, .14, 3.8, 0, 0xe8fbff, 1, .8 * q * Math.sin(y * 3.14), .8, 1.1) } }
+    if (g.ally && !this.stage) this.drawAlly(g); if (g.cart && !this.stage) this.drawCart(g)
     if (fury) this.fx.fury(g.x, -g.dist, dt, g.rx, g.rz)
 
     // ── Gegner ──
@@ -132,7 +140,7 @@ export class View {
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
-    if (g.chase) this.hunters(g.chase.f, g, dt)
+    if (g.hold) this.lanes(g.hold.f + 5, 31, g.dist, g.hold.t); if (g.chase) this.hunters(g.chase.f, g, dt)
     // ── Pfeile ──
     const ar = F.arrow[0], fl = F.flame[0], sp = F.spark[0]
     const thin = Math.max(.3, Math.min(1, 40 / Math.max(1, g.arrows.length))) // viele Kugeln: jede leuchtet schwächer, sonst wird es ein weißer Fleck
@@ -154,6 +162,7 @@ export class View {
     for (const z of g.zones) {
       const k = Math.min(1, z.t / z.dur), bl = .55 + Math.max(0, Math.sin(z.t * (14 + k * 16))) * .45
       if (z.kind === 'slam') { if (g.boss?.kind === 'fort') { const y = 26 * (1 - k); if (k > .45) S.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f + (1 - k) * -9, 1.05, 1.05, 0, 1, 1, 1, 1, 0, 0, 0, 2.4) } const R = CFG.boss.slam.radius * 2.06, L = 7.2; G.hex(F.disc[0], z.x, .03, -z.f, R, L, 0, 0xff1838, 1, .5 * bl); G.hex(F.disc[0], z.x, .035, -z.f, R * k, L * k, 0, 0xff3a1a, 1.2, .75); G.hex(F.rim[0], z.x, .04, -z.f, R * 1.09, L * 1.09, t * .0, 0xff4058, 1.3, 1, .6); G.hex(F.glow[0], z.x, .045, -z.f, R * 2, L * 1.7, 0, 0xff2a1a, 1, .35 * bl * k, 1) }
+      else if (z.kind === 'shot') { const R = z.r * 2.2, y = (1 - k) * 30; G.hex(F.disc[0], z.x, .03, -z.f, R, R, 0, 0xff1838, 1, .5 * bl); G.hex(F.disc[0], z.x, .035, -z.f, R * k, R * k, 0, 0xff3a1a, 1.2, .75); G.hex(F.rim[0], z.x, .04, -z.f, R * 1.1, R * 1.1, 0, 0xff4058, 1.3, 1, .6); G.put(F.soft[0], z.x, .045, -z.f, 1 + k * 2, .8 + k * 1.6, 0, .05, .02, .08, .7 * k); if (k > .25) { S.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f - (1 - k) * 22, .8, .8, 0, 1, 1, 1, 1, 0, 0, 0, 2.4); if (Math.random() < .5) this.fx.embers(z.x, y + 1, -z.f - (1 - k) * 22, 1, .4, 0xff8a3a) } }
       else if (z.kind === 'hex') { const R = z.r * 2.25; G.hex(F.hex[0], z.x, .035, -z.f, R, R, t * 2.4, 0xb42cff, 1.2, .55 + .45 * bl); G.hex(F.disc[0], z.x, .03, -z.f, R * k, R * k, 0, 0xc040ff, 1.2, .7); G.hex(F.glow[0], z.x, .04, -z.f, R * 1.8, R * 1.8, 0, 0x9a20ff, 1, .6 * bl, 1); if (Math.random() < .5) this.fx.embers(z.x, .2, -z.f, 1, z.r * .8, 0xc46bff) }
       else { const w = z.x1 - z.x0; G.hex(F.white[0], (z.x0 + z.x1) / 2, .03, -z.f - 3, w, 16, 0, 0xff1838, 1, .3 * bl + .12); G.hex(F.white[0], (z.x0 + z.x1) / 2, .035, -z.f - 3 - 8 * (1 - k), w, 16 * k, 0, 0xff3a1a, 1.1, .42); for (let i = 0; i < 6; i++) G.hex(F.up[0], (z.x0 + z.x1) / 2, .04, -z.f + 3.5 - i * 2.6, 1.5, 1.5, Math.PI, 0xffd0c0, 1, .75 * bl); G.hex(F.glow[0], z.x < 0 ? z.x1 : z.x0, .05, -z.f - 3, 1.4, 18, 0, 0xff4a2a, 1.2, .8 * bl, 1) }
     }
@@ -162,18 +171,41 @@ export class View {
 
     // ── Kamera ──
     this.camX += (g.x * .28 - this.camX) * (1 - Math.exp(-6 * dt)); this.trauma = Math.max(0, this.trauma - realDt * 1.7); this.kick *= Math.exp(-7 * realDt); this.roll *= Math.exp(-6 * realDt)
-    this.far += ((bossT && g.boss!.kind !== 'horde' ? 1 : 0) - this.far) * (1 - Math.exp(-2.2 * realDt)); this.chaseK += ((g.chase && !this.stage ? 1 : 0) - this.chaseK) * (1 - Math.exp(-2 * realDt)); const ch = this.chaseK, far = this.far, k = this.scaleCam * (1 + ch * .12), q = this.trauma ** 2 * .75, w = t * 38, z = -Math.min(g.dist, g.phase === 'win' ? Math.max(g.level.bossAt + .5, gateF - 13) : 1e9); this.cam.fov = 55 - this.kick * 4; this.cam.updateProjectionMatrix()
-    this.cam.position.set(this.camX + Math.sin(w) * q, (15 + far * 1.2) * k + Math.sin(w * 1.3 + 1) * q, z + (9.5 + far * 1 + ch * 2.4) * k); this.cam.lookAt(this.camX * .9 + Math.sin(w * .9) * q * .5, far * 1.2, z - (5.5 + far * 3.6 - ch * 2.2) * k); this.cam.rotateZ(Math.sin(w * .7) * q * .045 + this.roll); if (this.stage) { this.cam.position.set(Math.sin(t * .23) * .5, 4.4, 9); this.cam.lookAt(0, 4.6, -20) } this.r.render(this.scene, this.cam)
+    this.far += ((bossT && g.boss!.kind !== 'horde' ? 1 : 0) - this.far) * (1 - Math.exp(-2.2 * realDt)); this.chaseK += ((g.chase && !this.stage ? 1 : 0) - this.chaseK) * (1 - Math.exp(-2 * realDt)); const ch = this.chaseK, far = this.far, k = this.scaleCam * (1 + ch * .12), q = this.trauma ** 2 * .5, w = t * 38, z = -Math.min(g.dist, g.phase === 'win' ? Math.max(g.level.bossAt + .5, gateF - 13) : 1e9); this.cam.fov = 55 - this.kick * 4 + (this.stage ? 0 : g.flow * 3.5); this.cam.updateProjectionMatrix()
+    this.dive += ((win && (g.boss?.t ?? 0) > 1.1 ? 1 : 0) - this.dive) * (1 - Math.exp(-1.5 * realDt)); if (!win) this.dive = 0; const dv = this.dive * this.dive * (3 - 2 * this.dive); this.cam.position.set(this.camX + Math.sin(w) * q, (15 + far * 1.2 - dv * 6.5) * k + Math.sin(w * 1.3 + 1) * q, z + (9.5 + far * 1 + ch * 2.4 - g.flow * .8) * k); this.cam.lookAt(this.camX * .9 + Math.sin(w * .9) * q * .5, far * 1.2 + dv * 2.4, z - (5.5 + far * 3.6 - ch * 2.2 + dv * 5) * k); this.cam.rotateZ(Math.sin(w * .7) * q * .03 + this.roll); if (this.stage) { this.intro = 1; this.cam.position.set(Math.sin(t * .23) * .5, 4.4, 9); this.cam.lookAt(0, 4.6, -20) } else if (this.intro > 0) { this.intro = Math.max(0, this.intro - realDt / 1.1); const i = this.intro, e = i * i * (3 - 2 * i), p = this.cam.position, q0 = this.cam.quaternion.clone(); p.lerp(this.v.set(0, 3.2, z + 7), e); this.look.position.copy(p); this.look.lookAt(0, 3, z - 20); this.cam.quaternion.copy(q0).slerp(this.look.quaternion, e) } this.r.render(this.scene, this.cam)
   }
 
+  private dive = 0; private intro = 0; private look = new T.PerspectiveCamera()
+  /** Trennmauern zwischen drei Bahnen */
+  private lanes(f: number, len: number, dist: number, age: number) {
+    const F = frames, m = this.place === 'dorf' ? F.stamm : F.mauer, up = Math.min(1, age * 2.2)
+    for (const x of [-1.75, 1.75]) for (let q = 0; q < len; q += 2.75) { const d = f + q - dist; if (d < -8 || d > 66) continue; const u = Math.max(0, Math.min(1, up * 2 - q / len)); if (u <= 0) continue; this.G.put(F.soft[0], x + .2, .02, -f - q, 1.3, 3.5, 0, .05, .02, .08, .55); this.S.put(m[0], x, 0, -f - q, .8, 1.05 * u, 0, 1, 1, 1, 1, 0, 0, 0, 1) }
+  }
+  private drawAlly(g: Game) {
+    const a = g.ally!, F = frames, t = this.time, z = -a.f, won = g.phase === 'win' && g.speed < 2, hit = a.swing < .42, f = won ? F['giant-cheer'] : hit ? F['giant-hit'] : F['giant-run'], s = 1.75 * Math.min(1, .3 + a.t * 3); if (a.f > g.gateF - 1) return
+    this.G.put(F.soft[0], a.x + .3, .02, z, 3.4, 2.3, 0, .05, .03, .1, .6); this.G.hex(F.glow[0], a.x, .03, z, 6, 5, 0, 0x5fd0ff, 1, .5, 1); this.S.put(f[hit ? Math.min(f.length - 1, Math.floor(a.swing / .42 * f.length)) : Math.floor(t * 1.7 * f.length) % f.length], a.x, 0, z, s, s, 0, 1.05, 1.08, 1.12, 1, 0, Math.max(0, .8 - a.t), 0, .3)
+  }
+  private drawCart(g: Game) {
+    const c = g.cart!, F = frames, t = this.time, f = g.dist + g.rz + 1.1, z = -f, w = 2.2, k = c.hp / c.max; this.G.put(F.soft[0], g.x + .2, .02, z, 3.4, 2.2, 0, .05, .02, .08, .6)
+    for (const [dx, dz] of [[-.55, 0], [.55, 0], [0, .5]]) this.S.put(F.bomb[0], g.x + dx, .1 + Math.abs(Math.sin(t * 9 + dx)) * .07, z + dz, .74, .74, Math.sin(t * 8 + dx) * .03, 1.08, 1.05, 1.05, 1, 0, 0, 0, .2)
+    this.S.hex(F.white[0], g.x, 2.5, z, w + .16, .36, 0, 0x231018, 1, 1, 0, 2.2); this.S.hex(F.white[0], g.x - w * (1 - k) / 2, 2.5, z, w * k, .22, 0, k < .35 ? 0xff3b4e : 0xffc23a, 1, 1, 0, 2.21)
+  }
+  /** Brocken neben den Bahnen: Riese im Eis oder Truhe */
+  private prize(h: Thing) {
+    const S = this.S, G = this.G, F = frames, t = this.time, z = -h.f, k = Math.max(0, h.hp / h.max), ice = h.look === 'eis', c = ice ? 0x5fd0ff : 0xffb52e, j = Math.sin(t * 60) * h.bump * .05
+    G.put(F.soft[0], h.x + .3, .02, z, 4.4, 3, 0, .05, .02, .08, .6); G.hex(F.glow[0], h.x, .03, z, 7, 6, 0, c, 1, .6 + h.bump * .3, 1); S.hex(F.rays[0], h.x, 2, z, 5.5, 5.5, t * .5, c, 1, .4, 1, -.5)
+    S.put(ice ? F.eis[0] : F.barrel[0], h.x + j, 0, z, (ice ? .82 : 1.7) * (1 + h.bump * .03), (ice ? .82 : 1.7) * (1 - h.bump * .03), 0, 1.1, 1.1, 1.1, 1, 0, h.bump * .07); if (k < .7 && Math.random() < .08) this.fx.embers(h.x + rand(-1, 1), rand(.5, 2), z, 1, .4, c)
+    S.hex(F.white[0], h.x, 4.2, z, 2.9, .5, 0, 0x231018, 1, .95, 0, 2.5); S.hex(F.white[0], h.x - 1.36 * (1 - k), 4.2, z, 2.72 * k, .32, 0, c, 1, 1, 0, 2.51); S.hex(F.white[0], h.x, 4.2, z, .07, .5, 0, 0xffffff, 1, .9, 0, 2.52); S.text(String(Math.ceil(h.hp)), h.x, .55, z, 1.2 * (1 + h.bump * .18), white, 2.6)
+  }
   private gate(p: Panel, z: number, d: number) {
-    const S = this.S, G = this.G, F = frames, w = p.x1 - p.x0, x = (p.x0 + p.x1) / 2, c = panelColor(p), b = p.bump, t = this.time, near = d < 26 ? 1 : .7
+    const S = this.S, G = this.G, F = frames, w = p.x1 - p.x0, x = (p.x0 + p.x1) / 2, c = panelColor(p), b = p.bump, t = this.time, near = d < 26 ? 1 : .7, gold = p.def.op === 'add' && !!p.def.hits && p.value >= (p.def.max ?? 1e9) // über dem Soll: jeder weitere Punkt ist Zugabe
     G.hex(F.glow[0], x, .03, z + .6, w * 1.7, 4.6, 0, c, 1, .75, 1); S.hex(F.pane[0], x, 1.18, z, w - .3, 2.05 * (1 + b * .05), 0, c, 1.02 + b * .5, .9, .05, .9); S.hex(F.pane[0], x, 1.18, z, w - .3, 2.05, 0, c, .5, .28 + Math.sin(t * 3 + x) * .1, 1, .91)
     for (const s of [p.x0 + .1, p.x1 - .1]) S.put(F.post[0], s, 0, z, .82, .82, 0, 1.05, 1.05, 1.05, 1, 0, 0, 0, 1.05); S.hex(F.beamwood[0], x, 2.35, z, w - .1, .3, 0, white, 1, 1, 0, 1.04)
     if (p.def.op === 'weapon') { S.put(F.bow[0], x - .35, 1.25, z, .66 * (1 + b * .2), undefined, Math.sin(t * 3) * .12, 1.15, 1.15, 1.15, 1, 0, 0, 0, 1.6); S.hex(F.up[0], x + 1.1, 1.25 + Math.sin(t * 6) * .12, z, .95, .95, 0, 0xfff2a0, 1, 1, 0, 1.6) }
-    else S.text(panelText(p), x, 1.22, z, (w < 3 ? 1.15 : 1.75) * (1 + b * .28) * (near === 1 ? 1 : 1.12), p.value < 0 && p.def.op === 'add' ? 0xffe6e6 : white)
+    else S.text(panelText(p), x, 1.22, z, (w < 3 ? 1.15 : 1.75) * (1 + b * .28) * (near === 1 ? 1 : 1.12), p.value < 0 && p.def.op === 'add' ? 0xffe6e6 : gold ? 0xffe27a : white); if (gold) { S.hex(F.rays[0], x, 1.2, z, 5, 5, t * .8, 0xffc040, 1, .5, 1, .8); if (Math.random() < .25) this.fx.embers(x + rand(-w / 2, w / 2), .6, z, 1, .4, 0xffd060) }
   }
   private barrel(h: Thing) {
+    if (h.look === 'eis' || h.look === 'truhe') return this.prize(h); if (h.look === 'kaefig') return this.cage(h)
     const S = this.S, G = this.G, F = frames, t = this.time, z = -h.f, s = .98 * (1 + h.bump * .1), sq = .98 * (1 - h.bump * .13), rot = Math.sin(t * 60) * h.bump * .06; G.put(F.soft[0], h.x + .35, .02, z - .1, 2.6, 1.9, 0, .08, .03, .12, .55)
     if (h.bomb) {
       const q = .5 + Math.sin(t * 7) * .5, R = CFG.bomb.radius * 2, k = h.fuse >= 0 ? 1.22 : 1; G.hex(F.rim[0], h.x, .03, z, R, R, t * .4, 0xff5a1a, 1.2, .35 + q * .3, .7); G.hex(F.glow[0], h.x, .03, z, 5, 5, 0, 0xff4a1a, 1, .35 + q * .3, 1)
@@ -184,6 +216,11 @@ export class View {
       if (men) for (const i of [-1, 1]) { const a = F[SPRITE[this.squad[(i + 1) / 2 % this.squad.length | 0]] + '-cheer']; S.put(a[Math.floor((t * .8 + i * .2 + 1) * a.length) % a.length], h.x + i * .34, y, z, .5, .5, 0, 1.1, 1.1, 1.1, 1, 0, 0, 0, 1.3 + i * .01) } else S.put(F.bow[0], h.x, y + .75, z, .78, undefined, Math.sin(t * 2.5) * .2, 1.2, 1.2, 1.2, 1, 0, 0, 0, 1.3)
     }
     S.text(String(Math.max(1, Math.ceil(h.hp))), h.x, .82, z, (h.f - this.gd > 26 ? 1.3 : 1.05) * (1 + h.bump * .24), white, 1.7)
+  }
+  private cage(h: Thing) {
+    const S = this.S, F = frames, t = this.time, z = -h.f, q = 1 + h.bump * .05; this.G.put(F.soft[0], h.x + .3, .02, z, 3.2, 2.2, 0, .05, .02, .08, .6); this.G.hex(F.glow[0], h.x, .03, z, 5.4, 5.4, 0, 0x4adcff, 1, .5, 1)
+    for (const i of [-1, 0, 1]) { const a = F[SPRITE[this.squad[(i + 1) % this.squad.length]] + '-cheer']; S.put(a[Math.floor((t * 1.1 + i * .23 + 1) * a.length) % a.length], h.x + i * .5, .12, z - .1, .56, .56, 0, 1, 1, 1, 1, 0, 0, 0, .5) } S.put(F.kaefig[0], h.x + Math.sin(t * 55) * h.bump * .05, 0, z, q, q, 0, 1.05, 1.05, 1.05, 1, 0, h.bump * .25, 0, .1)
+    S.text('+' + (h.reward as { troops: number }).troops, h.x, 3.1, z, 1.15, 0x9fefff, 1.7); S.text(String(Math.max(1, Math.ceil(h.hp))), h.x, 1.95, z, .95 * (1 + h.bump * .24), white, 1.7)
   }
   /** Seelensturm: eine Wand aus Geistern, die von hinten aufholt */
   private hunters(f: number, g: Game, dt: number) {
@@ -200,6 +237,9 @@ export class View {
     } else if (h.type === 'pit') {
       const l = h.amp, m = z - l / 2, long = l > 8, rim = this.place === 'friedhof' ? 0x74788a : 0x5a4030; G.hex(F.white[0], h.x, .016, m, h.w + .36, l + .36, 0, rim, 1, 1); for (let q = 0, n = Math.ceil(l / 4); q < n; q++) G.hex(F.white[0], h.x, .018, z - (q + .5) * l / n, h.w, l / n + (n > 1 ? .7 : 0), 0, 0x050409, 1, 1); G.hex(F.white[0], h.x, .02, z - l + .42, h.w, .84, 0, 0x33313d, 1, 1); G.hex(F.white[0], h.x, .021, z - l + .75, h.w, .2, 0, 0x55566a, 1, 1)
       if (long) { const s = Math.sign(h.x); G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .021, m, .6, l, 0, 0x2b2a36, 1, 1); G.hex(F.white[0], h.x + s * (h.w / 2 - .1), .022, m, .2, l, 0, 0x4d4e5e, 1, 1); for (let q = 1; q < l; q += 1.6) G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .023, z - q, .6, .07, 0, 0x08060c, 1, 1) } else G.hex(F.glow[0], h.x, .03, m, h.w * 1.5, l * 1.5, 0, 0x2fd08a, 1, .3 + Math.sin(t * 2.5 + h.x) * .08, 1); if (Math.random() < .06 && d < 45) this.fx.smoke(h.x + rand(-1, 1), .2, z - rand(0, Math.min(l, 40)), 1, 1.2, 0x7fc9ae, .6, .9, .28)
+    } else if (h.type === 'fork' && h.sp === 3) { this.lanes(h.f, h.amp, g.dist, 9)
+    } else if (h.type === 'wall') {
+      G.put(F.soft[0], .3, .02, z - .3, 13, 3, 0, .05, .02, .08, .7); for (let i = 0; i < 4; i++) S.put(F.fence[0], (i - 1.5) * 2.65, 0, z, .62, 1.7 * (1 - h.bump * .03), Math.sin(t * 60 + i) * h.bump * .012, 1, .96, .96, 1, 0, h.bump * .16); for (const s of [-1, 1]) { const ff = F.fire, k = (t * 1.6 + s * .3 + 1) % 1; S.put(ff[Math.floor(k * ff.length * .7)], s * 5, 3.6 + k * .4, z, .3, .42, 0, 1.1, 1.1, 1, 1, .15, 0, 0, 1); S.hex(F.glow[0], s * 5, 3.6, z, 3.6, 3.6, 0, 0xff8a2a, 1, .7, 1, .9) } S.text(String(Math.max(1, Math.ceil(h.hp))), 0, 2, z, 1.8 * (1 + h.bump * .12), white, 1.8)
     } else if (h.type === 'fork') {
       const f = this.place === 'friedhof' ? F.mauer : F.stamm; for (let q = 1; q < h.amp; q += 2.75) { const zz = z - q, dd = d + q; if (dd < -9 || dd > 70) continue; G.put(F.soft[0], .3, .02, zz, 1.7, 3.6, 0, .05, .02, .08, .6); S.put(f[0], 0, 0, zz, 1.02, 1.02, 0, 1, 1, 1, 1, 0, 0, 0, 1) }
     } else if (h.type === 'sign') {
@@ -230,7 +270,7 @@ export class View {
   }
 
   private drawKing(g: Game, dt: number) {
-    const b = g.boss!, S = this.S, G = this.G, F = frames, t = this.time, z0 = g.zones.find(z => z.kind !== 'hex'); this.slamT = Math.min(1, this.slamT + dt * 2.2); let a = F['king-run'], i = Math.floor(t * (b.mode === 'intro' ? 1.3 : .7) * a.length) % a.length, x = b.x, f = b.f, y = 0
+    const b = g.boss!, S = this.S, G = this.G, F = frames, t = this.time, z0 = g.zones.find(z => z.kind !== 'hex' && z.kind !== 'shot'); this.slamT = Math.min(1, this.slamT + dt * 2.2); let a = F['king-run'], i = Math.floor(t * (b.mode === 'intro' ? 1.3 : .7) * a.length) % a.length, x = b.x, f = b.f, y = 0
     if (b.lunge > 0) f -= Math.sin(b.lunge * Math.PI) * 13 // Sturmlauf durch die Bahn
     if (b.mode === 'dead') { this.bossFall += dt; if (this.bossFall > 2.6) return; a = F['king-die']; i = Math.min(a.length - 1, Math.floor(this.bossFall * 7)) }
     else if (z0) { const k = Math.min(1, z0.t / z0.dur); a = F[z0.kind === 'half' ? 'king-spin' : 'king-hit']; i = Math.min(a.length - 1, Math.floor(k * k * a.length * (z0.kind === 'half' ? 1 : .62))); y = Math.max(0, k - .75) * 2.4; x += Math.sin(t * 50) * .04 * k; if (z0.kind === 'lane') x += (z0.x - x) * k }
@@ -246,11 +286,11 @@ export class View {
     if (!dead && b.hp < b.max * .6 && Math.random() < dt * 9 * (1.2 - b.hp / b.max)) this.fx.fire(rand(-4.6, 4.6), rand(1, 3), z + .4, .3, .7)
   }
   private drawBoss(g: Game, dt: number) {
-    if (g.boss && g.boss.kind !== 'grimm') { this.boss.visible = false; if (g.boss.kind === 'king') this.drawKing(g, dt); else if (g.boss.kind === 'fort') this.drawFort(g, dt); return }
+    if (g.prey) g = Object.assign(Object.create(g), { boss: g.prey }) as Game; if (g.boss && g.boss.kind !== 'grimm') { this.boss.visible = false; if (g.boss.kind === 'king') this.drawKing(g, dt); else if (g.boss.kind === 'fort') this.drawFort(g, dt); return }
     const b = g.boss, B = this.boss, t = this.time, { head, armL, armR, sh1, sh2 } = this.part; B.visible = !!b && this.bossFall < 1.7; if (!b) return
     sh1.visible = b.armor < 1; sh2.visible = b.armor < 2; this.bossU.flash.value = Math.max(0, b.flash - .55) * .5; this.bossU.rage.value += ((b.rage ? 1 : 0) - this.bossU.rage.value) * Math.min(1, dt * 4); this.bossU.glow.value = (b.rage ? 1 : .4) + Math.sin(t * (b.rage ? 11 : 4)) * (b.rage ? .5 : .3)
     B.position.set(b.x, Math.abs(Math.sin(t * (b.mode === 'intro' ? 7 : 2.4))) * (b.mode === 'intro' ? .35 : .08), -b.f); B.rotation.set(0, Math.atan2(g.x - b.x, 14) * .6, 0); B.scale.setScalar(b.rage ? 1.02 : .95); this.slamT = Math.min(1, this.slamT + dt * 2.2)
-    let r = Math.sin(t * 2.4) * .12, l = -r, hx = Math.sin(t * 2.4) * .06; const z = g.zones.find(z => z.kind !== 'hex')
+    let r = Math.sin(t * 2.4) * .12, l = -r, hx = Math.sin(t * 2.4) * .06; const z = g.prey ? undefined : g.zones.find(z => z.kind !== 'hex' && z.kind !== 'shot')
     if (z) { const k = Math.min(1, z.t / z.dur * 1.4), e = k * k * (3 - 2 * k), end = Math.max(0, (z.t - z.dur + .09) / .09); r = -2.5 * e + end * 1.6; l = z.kind === 'half' ? -2.2 * e + end * 1.4 : .25 * e; B.rotation.x = -.16 * e; hx = -.2 * e; B.position.x += Math.sin(t * 50) * .04 * k }
     else if (this.slamT < 1) { const k = this.slamT; r = -.75 * (1 - k * k); l = r * .6; B.rotation.x = .3 * (1 - k); hx = .25 * (1 - k) } else if (b.mode === 'adds') { r = -.5 + Math.sin(t * 20) * .05; l = -.5; hx = -.45 }
     armR.rotation.set(r, 0, .12); armL.rotation.set(l, 0, -.12); head.rotation.set(hx, Math.sin(t * 1.3) * .14, Math.sin(t * 1.9) * .04)
