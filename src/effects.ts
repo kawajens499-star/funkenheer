@@ -45,7 +45,12 @@ export class Effects {
   shards(x: number, z: number, w: number, c: number, n = 34) { for (let i = this.many(n); i--;) this.add({ k: 'shard', x: x + rand(-w / 2, w / 2), y: rand(.3, 2), z, vx: rand(-3.5, 3.5), vy: rand(1, 8), vz: rand(-10, 1), g: 15, life: rand(.5, 1.15), s: rand(.18, .55), e: .8, rot: Math.random() * TAU, vr: rand(-12, 12), c: i % 3 ? c : 0xffffff, a: .95, add: .55, hot: 1.3, bounce: true, v: i % 3, pow: 2 }) }
   gate(x: number, z: number, w: number, c: number) { this.shards(x, z, w, c); this.beam(x, z, w * 1.35, 5.5, c, .42); this.light(x, z, w * 2.1, c, .45); this.wave(x, z, w * .62, c, .4); this.flash(x, 1.2, z, w + 1.4, c, .16); this.motes(x, 1.1, z, w > 3 ? 26 : 11, w / 2, c); this.sparks(x, 1, z, 9, 7, 0xffffff) }
   slash(x: number, z: number, c: number, s = 1) { const l = Math.random() < .5 ? -1 : 1; this.add({ k: 'slash', x, y: .75, z, s: 1.5 * s, asp: 1.7, e: 1.35, rot: rand(-.5, .5), vz: -3, vx: l, c, life: .16, add: .8, a: .95, bias: 1.9 }) }
-  burst(x: number, z: number, c: number, s = 1) { this.flash(x, .8, z, 2.3 * s, c, .12, 1.1); this.wave(x, z, 1.7 * s, c, .3, .9); this.sparks(x, .8, z, 6, 6, c, .8); this.light(x, z, 5 * s, c, .25, .9); if (Math.random() < .4) this.smoke(x, .5, z, 1, .8, 0x8fa8c8, .6, 1, .35) }
+  /** Einschlag einer Magierkugel. w = Waffe: 1 und 3 brennen gold, sonst blau */
+  burst(x: number, z: number, w: number, s = 1) {
+    const gold = w === 1 || w === 3, k = gold ? 'knallg' : 'knallb', c = gold ? 0xff9a3a : w === 2 ? 0xa58cff : 0x59b8ff
+    this.add({ k, x, y: .75, z, s: .95 * s, e: 1.3, rot: Math.random() * TAU, c: w === 2 ? 0xe0c8ff : 0xffffff, life: .42, add: .55, pow: 0, bias: 2, hot: 1.05 }); this.add({ k, x, y: .05, z, s: 1.2 * s, e: 1.35, rot: Math.random() * TAU, life: .5, add: .8, a: .7, flat: true, pow: 0 })
+    this.light(x, z, 5.5 * s, c, .3, .9); this.sparks(x, .8, z, 5, 6.5, c, .85); if (Math.random() < .5) this.embers(x, .5, z, 2, .7, c); if (Math.random() < .3) this.decal('scorch', x, z, 1.9, 0xffffff, .5, 3)
+  }
   block(x: number, z: number) { this.sparks(x, 1, z + .4, 2, 5, 0xffe9b0, .6) }
   hexFire(x: number, z: number) { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, r = i ? 1.1 : 0; this.beam(x + Math.cos(a) * r, z + Math.sin(a) * r, .9, 4, 0xb03cff, .4, i * .02) } this.light(x, z, 9, 0xa030ff, .5); this.wave(x, z, 2.6, 0xc46bff, .45); this.sparks(x, .8, z, 18, 9, 0xd58bff); this.decal('scorch', x, z, 3.6, 0xffffff, .8, 4) }
   spawn(x: number, z: number) { this.beam(x, z, .55, 2.5, 0x6fe8ff, .34); this.add({ k: 'ring', x, y: .04, z, s: .35, e: 3.4, c: 0x8ff3ff, life: .32, add: 1, flat: true, a: .8 }) }
@@ -73,7 +78,7 @@ export class Effects {
       if (p.home > 0 && p.t > .16) { const f = p.home * dt * (1 + p.t * 5), dx = ax - p.x, dy = .9 - p.y, dz = az - p.z, d = Math.hypot(dx, dy, dz) + .01; p.vx += dx / d * f * 3; p.vy += dy / d * f * 3; p.vz += dz / d * f * 3; if (d < .8) { p.t = p.life; continue } } else if (p.home < 0) p.vx += Math.sin(this.time * 7 + p.life * 40) * dt * 7
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt
       if (p.bounce && p.y < .1 && p.vy < 0) { p.y = .1; p.vy *= -.38; p.vx *= .6; p.vz *= .6; p.vr *= .5; if (Math.abs(p.vy) < .9) p.vy = 0 }
-      const q = p.t / p.life, F = frames[p.k]; if (!F) continue; const f = F[p.k === 'fire' || p.k === 'smoke' ? Math.min(F.length - 1, Math.floor(q * F.length)) : p.v >= 0 ? p.v % F.length : 0]
+      const q = p.t / p.life, F = frames[p.k]; if (!F) continue; const f = F[p.k === 'fire' || p.k === 'smoke' || p.k.startsWith('knall') ? Math.min(F.length - 1, Math.floor(q * F.length)) : p.v >= 0 ? p.v % F.length : 0]
       const ease = 1 - (1 - q) * (1 - q), s = p.s * (1 + (p.e - 1) * ease), al = p.a * (p.pow ? Math.pow(1 - q, p.pow) : Math.min(1, (1 - q) * 5)), h = p.hot, m = (a: number, b: number) => (a + (b - a) * q) / 255 * h
       const r = m(p.c >> 16 & 255, p.c2 >> 16 & 255), g = m(p.c >> 8 & 255, p.c2 >> 8 & 255), b = m(p.c & 255, p.c2 & 255)
       if (p.str) { const vu = (p.vy - p.vz) * .7071, v = Math.hypot(p.vx, vu); S.put(f, p.x, p.y, p.z, s, s + v * p.str, Math.atan2(-p.vx, vu), r, g, b, al, p.add, 0, 0, p.bias) }

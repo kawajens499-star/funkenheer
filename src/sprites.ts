@@ -77,7 +77,7 @@ export class Sprites {
           ${flat ? '' : 'vec4 q = projectionMatrix * viewMatrix * vec4(a.xyz + vec3(0., .7071, .7071) * bias, 1.); gl_Position.z = q.z / q.w * gl_Position.w;'}
           u = d.xy + (position.xy + .5) * d.zw; vc = e; vf = f; fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.); }`,
       fragmentShader: `uniform sampler2D t0, t1, t2; uniform vec3 fc, amb; varying vec2 u; varying vec4 vc, vf; varying float fg;
-        void main(){ vec4 t = vf.w < .5 ? texture2D(t0, u) : vf.w < 1.5 ? texture2D(t1, u) : texture2D(t2, u); if (t.a < .004) discard; vec3 c = t.rgb * vc.rgb;
+        void main(){ vec4 t = vf.w < .5 ? texture2D(t0, u, -.6) : vf.w < 1.5 ? texture2D(t1, u) : texture2D(t2, u); if (t.a < .004) discard; vec3 c = t.rgb * vc.rgb;
           c = mix(c, vec3(dot(c, vec3(.33))) * .8, vf.y); if (vf.w < .5) c *= amb; c = mix(c, vec3(t.a), vf.x); c = mix(c, fc * t.a * (1. - vf.z), fg); gl_FragColor = vec4(c, t.a * (1. - vf.z)) * vc.a; }`,
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; scene.add(this.mesh)
   }

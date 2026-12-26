@@ -149,3 +149,14 @@ if job == 'app': # App-Symbol: Rammbock schräg von vorn
         tube([(s2 * .75, -.9, .5), (s2 * 1.9, -1.0, 1.15), (s2 * 2.45, -1.5, .5), (s2 * 1.95, -2.3, .15), (s2 * 1.6, -2.75, .7)], [.42, .4, .3, .17, .02], bone); put('uv_sphere', mat('auge', 0xffd23a, .4, 1.6), (s2 * .42, -1.75, .52), scale=(.2, .14, .15)); put('cube', mat('braue', 0x2c3044, .4, metal=.4), (s2 * .45, -1.86, .74), (0, s2 * -.45, 0), (.62, .3, .16), bev=.05)
     o = bpy.data.objects['c'] if 'c' in bpy.data.objects else None
     camera(24, 6.1, 512, 512, (0, -1.2, .15)); render(f'{OUT}app.png')
+
+if job == 'ziel':  # Bogen am Ende normaler Level und das Lager dahinter
+    tuch, gold, holz = mat('zieltuch', 0x18a7d8, .7, col2=0x0f7fb4, noise=.2), mat('zielgold', 0xffc42e, .4), mat('zielholz', 0x7a4a28, .7, col2=0xa06a3a, noise=.4, noise_scale=3)
+    clear()
+    for s in (-1, 1):
+        put('cylinder', holz, (s * 5, 0, 2.6), vertices=14, radius=.24, depth=5.2); put('uv_sphere', gold, (s * 5, 0, 5.3), radius=.34)
+        for z in (.5, 4.2): put('torus', gold, (s * 5, 0, z), major_radius=.27, minor_radius=.07)
+        o, _ = load(find('flag_blue.gltf')); r = [x for x in o if x.parent is None][0]; r.location = (s * 5, 0, 5.2); r.scale = (3.4,) * 3
+    put('cylinder', holz, (0, 0, 4.75), (0, math.pi / 2, 0), vertices=12, radius=.13, depth=10)
+    for i in range(20): x = -4.75 + i * .5; l = 1.15 + .35 * abs(x) / 5 + (.16 if i % 2 else 0); put('cube', tuch if i % 4 < 2 else gold, (x, -.12 + .05 * math.sin(i * 1.3), 4.7 - l / 2), scale=(.5, .07, l), bev=.02)
+    shot('ziel', 0, 44, 11.6, 720, 2.6)

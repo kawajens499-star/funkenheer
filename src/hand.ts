@@ -1,8 +1,9 @@
 // Von Hand gebaute Level: jeder Schritt steht fest, die Zahlen richten sich nach der Armee, die man bis dahin haben sollte.
 // Aufbau: neue Gefahr harmlos zeigen → verschärfen → mit Gegnern mischen → prüfen. Nach jeder Prüfung kurz durchatmen.
-import type { EndKind, EnemyKind, HoldWave, Level, MoodId, PanelDef, PlaceId, Reward } from './config.ts'
+import type { EndKind, EnemyKind, HoldWave, Level, Meta, MoodId, PanelDef, PlaceId, Reward } from './config.ts'
 import haerte from './haerte.json' with { type: 'json' }
 import gemessen from './plan.json' with { type: 'json' }
+import { ANZAHL, grad, ortVon, typLv, zeile } from './feldzug.ts'
 import { CHUNKS, banner, barrel, bomb, dps, ending, foes, hp, pack, pair, pump, rng, type Ctx } from './gen.ts'
 
 const half: PanelDef = { op: 'mul', n: .5 }
@@ -11,9 +12,15 @@ const MORE: Record<string, (c: Ctx) => number> = {
   // ── überall ──
   halbtor: c => { pair(c, half, pump(c, c.g * .5, c.g * 1.1)); return 20 },                                                 // eine Seite kostet die halbe Armee
   halbschieber: c => { pair(c, half, pump(c, c.g * .6, c.g * 1.2), c.at, 1.5); return 22 },
-  verlockung: c => { pair(c, { op: 'mul', n: 1.3 }, pump(c, 2, c.g * 1.5, 1.9)); return 22 },                                // sofort wenig oder erschießen und viel mehr
+  verlockung: c => { pair(c, { op: 'mul', n: 1.5 }, pump(c, 2, c.g * 1.8, 1.9)); return 22 },                                // sofort wenig oder erschießen und viel mehr
+  strudel: c => { // verdoppeln, die Hälfte verlieren, wieder verdoppeln
+    const E = c.E, s = c.s; pair(c, { op: 'mul', n: 2 }, pump(c, E * .5 + 2, E * 1.7 + 6, 1.8)); c.E = E * 1.9; pack(c, c.at + 17, 'grunt', foes(c, 4.4), 0, 9); pack(c, c.at + 27, 'runner', foes(c, 1.2), 3 * s, 3)
+    c.s = -s; c.E = E * 1.4; pair(c, { op: 'mul', n: 2 }, { op: 'mul', n: .5 }, c.at + 42, c.n > 4 ? 1.4 : undefined); c.s = s; c.E = E; return 48 },
+  dreifach: c => { // ×2 ist frei, vor dem ×3 stehen die Brocken
+    const s = c.s, l = { def: { op: 'mul', n: 2 } as PanelDef, x0: -4.7, x1: .3 }, r = { def: { op: 'mul', n: 3 } as PanelDef, x0: .6, x1: 4.7 }; pack(c, c.at + 3, 'brute', Math.max(1, Math.min(4, Math.round(foes(c, 2) * 2 / 45))), 2.9 * s, 3.2); pack(c, c.at, 'spear', Math.max(3, foes(c, 1.3)), 2.9 * s, 3.4)
+    c.ev.push({ at: c.at + 12, type: 'gates', panels: s > 0 ? [l, r] : [{ ...r, x0: -4.7, x1: -.6 }, { ...l, x0: -.3, x1: 4.7 }] }); return 24 },
   rast: c => { banner(c, c.at, 3 * c.s, c.g * .5, 5); banner(c, c.at + 18, -3 * c.s, c.g * .5, 5); return 38 },
-  waechter: c => { c.ev.push({ at: c.at + 12, type: 'guard', hp: hp(c, 4.6 * (.55 + .3 * c.d)), name: ({ 2: 'Der Sägemeister', 3: 'Der Totengräber', 6: 'Der Kerkermeister' } as Record<number, string>)[c.n] ?? 'Der Torwächter', troops: Math.round(c.g) }); return 30 },
+  waechter: c => { c.ev.push({ at: c.at + 12, type: 'guard', hp: hp(c, 4.6 * (.55 + .3 * c.d)), name: c.wache ?? 'Der Torwächter', troops: Math.round(c.g) }); return 30 },
   // ── Dorf mit Sägemühle: Sägen und rollende Stämme ──
   saege1: c => { c.ev.push({ at: c.at + 4, type: 'saw', x: -2.6 * c.s, amp: 1.5, speed: 1.2, ph: 0 }); banner(c, c.at, 3.3 * c.s, c.g, 4); return 24 },
   stamm1: c => { c.ev.push({ at: c.at, type: 'log', x: -2.6 * c.s, w: 5, roll: 4.5 }); banner(c, c.at + 6, 3.2 * c.s, c.g, 3); return 22 },
@@ -73,54 +80,34 @@ const MORE: Record<string, (c: Ctx) => number> = {
 /** Armee hält vor drei Bahnen. Die Wellen kommen meist durch die Mitte, damit man sich vom Brocken losreißen muss */
 function bahnen(c: Ctx, p: { x: number; sec: number; look: 'eis' | 'truhe'; reward: Reward }, dur: number, k: number) {
   const w: HoldWave[] = [], n = (sec: number) => foes(c, sec * k), side = p.x < 0 ? 1 : -1 as -1 | 1, add = (t: number, lane: -1 | 0 | 1, kind: EnemyKind, m: number) => w.push({ t, lane, kind, n: Math.max(1, Math.round(m)) })
-  for (let t = .5, i = 0; t < dur - 3; t += 5.4, i++) { add(t, i % 3 === 2 ? side : 0, i % 4 === 1 && c.n > 3 ? 'spear' : 'grunt', n(1 + i * .16)); if (i % 2) add(t + 2.2, side, 'runner', n(.4)) }
+  for (let t = .5, i = 0; t < dur - 3; t += 5.4, i++) { add(t, ([0, side, 0, -side, side, 0, -side] as (-1 | 0 | 1)[])[i % 7], i % 4 === 1 && c.n > 3 ? 'spear' : 'grunt', n(1 + i * .16)); if (i % 2) add(t + 2.2, side, 'runner', n(.4)) }
   add(dur * .55, 0, 'brute', Math.min(3, n(1.1) * 2 / 45)); w.sort((a, b) => a.t - b.t)
-  c.ev.push({ at: c.at + 8, type: 'hold', dur, prize: { x: p.x, hp: hp(c, p.sec), half: Math.round(c.g * .5), reward: p.reward, look: p.look }, waves: w }); return 40
+  c.ev.push({ at: c.at + 8, type: 'hold', e: +c.E.toFixed(1), dur, prize: { x: p.x, hp: hp(c, p.sec), half: Math.round(c.g * .5), reward: p.reward, look: p.look }, waves: w })
+  // Trennmauern gehören zur Strecke: man sieht sie von weitem und läuft danach durch eine der drei Gassen hinaus
+  c.ev.push({ at: c.at + 13, type: 'fork', len: 47, ways: 3 }, { at: c.at + 46, type: 'saw', x: 0, amp: .8, speed: 2.2, ph: 1 }, { at: c.at + 50, type: 'gates', panels: [{ def: { op: 'add', n: Math.max(2, Math.round(c.g * .4)) }, x0: -4.7, x1: -1.95 }, { def: { op: 'mul', n: 2 }, x0: -1.5, x1: 1.5 }, { def: pump(c, c.g * .25, c.g * .7, 1.2), x0: 1.95, x1: 4.7 }] }); return 58
 }
 interface Beat { k: string; g?: number; d: number; s?: number } // g = Leute danach, d = Druck
 export interface Hand { n: number; name: string; idee: string; place: PlaceId; mood: MoodId; end: EndKind; hard: number; rough: number; start?: number; at?: number; par?: number; beats: Beat[] }
 const b = (k: string, g: number, d = .6, s = 1): Beat => ({ k, g, d, s }), f = (k: string, d: number, s = 1): Beat => ({ k, d, s })
-// Jedes Level beginnt anders und dreht sich um eine Idee, die es so nur dort gibt
-export const HAND: Hand[] = [
-  { n: 1, name: 'Der alte Damm', idee: 'Werde groß und ramme die Horde', place: 'damm', mood: 'gold', end: 'horde', hard: 1.5, rough: .9, beats: [
-    b('wahl', 14), f('trupp', .5), b('zweifass', 34), f('reihen', .7), b('halbtor', 58), f('kette', .7), b('spur', 92, .7), f('speerwall', .6), b('verlockung', 128, .7), b('rast', 145)] },
-  { n: 2, name: 'Die Sägemühle', idee: 'Lies die Sägen und die Stämme', place: 'dorf', mood: 'mittag', end: 'fort', hard: 2.6, rough: 1.2, at: 20, beats: [
-    b('saege1', 11), b('stamm1', 17, .5, -1), b('saegefass', 28), b('halbtor', 44), b('staemme', 62), f('stammhorde', .7), b('halbtor', 78, .6, -1),
-    b('gabel', 88, .8), f('waechter', .9), b('zweifass', 122), b('saegewerk', 138, 1, -1), f('kette', 1), b('rast', 165)] },
-  { n: 3, name: 'Nebelfriedhof', idee: 'Flieh vor dem Seelensturm', place: 'friedhof', mood: 'nebel', end: 'king', hard: 2.2, rough: 1.1, start: 9, at: 16, beats: [
-    f('tote1', .4), b('grab1', 18), b('halbtor', 33, .6, -1), b('steg', 45), f('tote', .7),
-    b('graebergabel', 74, .8, -1), f('jagd', .85), b('zweifass', 112), f('waechter', .85), b('halbschieber', 148), b('fluchsteg', 164, 1), b('rast', 185)] },
-  { n: 4, name: 'Der Bergpass', idee: 'Katapulte nehmen dich ins Visier', place: 'mine', mood: 'morgen', end: 'fort', hard: 2, rough: 1.05, start: 12, at: 10, beats: [
-    b('beschuss', 30), b('halbtor', 46), b('lawine', 60, .6), f('beschusshorde', .55), b('zweifass', 92), f('mauer', .7), b('halbtor', 112, .7, -1), b('lawine', 126, .8, -1), f('beschusshorde', .9, -1), b('verlockung', 150, .9), b('rast', 165)] },
-  { n: 5, name: 'Der gefrorene Riese', idee: 'Riese befreien oder Ansturm abwehren?', place: 'mine', mood: 'nacht', end: 'king', hard: 2, rough: 1.05, beats: [
-    b('dreiwege', 40, .5), f('trupp', .7), b('halbschieber', 66, .7), b('halt', 100, .55), f('schildwall', .9), b('dreiwege', 136, .8, -1), f('speerwall', .9), b('verlockung', 170), b('rast', 185)] },
-  { n: 6, name: 'Das Verlies', idee: 'Zu fünft hinein, mit allen Gefangenen hinaus', place: 'friedhof', mood: 'glut', end: 'horde', hard: 2, rough: 1.0, start: 5, at: 24, beats: [
-    b('kaefige', 22, .4), b('feuerkaefig', 40, .5), b('kaefigwache', 56, .28), b('halbtor', 72, .4), f('kette', .5), b('kaefige', 92, .6, -1), f('hexer', .6), b('kaefigwache', 112, .7), b('feuerkaefig', 124, .9, -1), f('jagd', .7), b('kaefigwache', 158, .9), b('rast', 172)] },
-  { n: 7, name: 'Letztes Aufgebot', idee: '150 Mann und kein Nachschub', place: 'damm', mood: 'regen', end: 'horde', hard: 1.25, rough: 1.0, start: 150, at: 26, par: 70, beats: [
-    f('speerwall', .8), f('saegen', .7), f('zange', .9), f('beschuss', .8), f('kette', 1), f('lawine', .8), f('schildwall', 1), f('zange', 1.1, -1), f('felsen', .8), f('speerwall', 1.1)] },
-  { n: 8, name: 'Pulvernacht', idee: 'Bring den Pulverkarren heil ans Tor', place: 'dorf', mood: 'nacht', end: 'fort', hard: 1.9, rough: 1.05, start: 14, at: 30, beats: [
-    f('karren', .5), b('zweifass', 32), f('pulverallee', .7), b('halbtor', 56), b('staemme', 70), f('kette', .9), b('gabel', 104, .8, -1), f('pulverallee', 1, -1), b('verlockung', 140, .9), f('zange', 1), b('rast', 170)] },
-  { n: 9, name: 'Drei Mauern', idee: 'Stürme eine Mauer nach der anderen', place: 'damm', mood: 'abend', end: 'king', hard: 2, rough: 1.1, start: 24, at: 18, beats: [
-    f('mauer', .6), b('zweifass', 50), f('laeufer', .8), b('halbtor', 80), f('wallmauer', .8), b('halttruhe', 112, .8), f('hexer', .9), b('feuergasse', 140), f('wallmauer', 1, -1), b('verlockung', 178), b('rast', 195)] },
-  { n: 10, name: 'Wurzelgrimm', idee: 'Jag ihn, stell ihn, besieg ihn', place: 'friedhof', mood: 'abend', end: 'grimm', hard: 1.9, rough: 1.1, start: 20, at: 24, beats: [
-    b('flucht', 60, .6), b('halbtor', 82), f('speerwall', .8), b('steg', 98), b('halt', 130, .55), f('jagd', .8), b('graebergabel', 165, .9), f('waechter', .9), b('halbschieber', 200, .9), b('rast', 215)] },
-]
+/** Nummern: 1 bis 60 Feldzug (feldzug.ts), 111 bis 140 Tagesschlachten */
+export const bau = (n: number): Hand => n > 100 ? tagwerk(n - 100) : zeile(n)
 export const marks: [string, number][] = [] // Anfang jedes Schritts, nur für die Prüfung
 /** plan = gemessene Armeegröße am Anfang jedes Schritts (tools/messen.ts) */
 export function handmade(H: Hand, scale = 1, plan: number[] = (gemessen as Record<string, number[]>)[H.n] ?? []): Level {
   const hard = H.hard * scale
-  const n = H.n, power = 1 + .07 * (n - 1), st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(n * 131), ev: [], power, place: H.place }, names: string[] = []; marks.length = 0
+  const nr = H.n, tag = nr > 100, n = tag ? 7 : grad(nr), power = tag ? 1.55 : 1 + .115 * (typLv(nr) - 1), ort = tag ? null : ortVon(nr), tor = tag || nr % 10 === 0, st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(nr * 131), ev: [], power, place: H.place, wache: ort?.waechter }, names: string[] = []; marks.length = 0; const soll: [number, number][] = []
   for (const [i, q] of H.beats.entries()) {
     if (plan[i]) c.E = Math.max(1.5, plan[i])
-    c.d = q.d * hard; c.s = q.s ?? 1; c.g = q.g ? Math.max(4, (q.g - c.E) * 1.2) : c.E * .15; const run = MORE[q.k] ?? CHUNKS[q.k].run; if (q.k === 'zweifass') c.W = 2
-    const w = c.W; marks.push([q.k, c.at]); c.at += run(c) + 6; if (q.k.includes('gabel') || q.k === 'dreiwege' || q.k === 'halttruhe') c.W = Math.max(1, w); else if (q.k === 'zweifass') c.W = w === 2 ? 1 : w; if (q.g) c.E = q.g * .88; else if (st > 100) c.E *= .93; names.push(q.k)
+    c.d = q.d * hard; c.s = q.s ?? 1; c.g = q.g ? Math.max(4, Math.min((q.g - c.E) * 1.2, c.E * 1.6 + 8)) : c.E * .15; const run = MORE[q.k] ?? CHUNKS[q.k].run; if (q.k === 'zweifass') c.W = 2
+    const w = c.W; marks.push([q.k, c.at]); soll.push([c.at - 24, c.E]); c.at += run(c) + 4; if (q.k.includes('gabel') || q.k === 'dreiwege' || q.k === 'halttruhe') c.W = Math.max(1, w); else if (q.k === 'zweifass') c.W = w === 2 ? 1 : w; if (q.g) c.E = q.g * .88; else if (st > 100) c.E *= .93; names.push(q.k)
   }
-  if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .8 * hard; c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c)
-  return { n, name: H.name, idee: H.idee, place: H.place, hart: true, mood: H.mood, start: st, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: H.rough, par: H.par ?? Math.round(H.beats.reduce((m, q) => Math.max(m, q.g ?? 0), 0) * .62), end: { ...e, hp: Math.round(dps(c) * (H.end === 'grimm' ? 22 : 15)) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1) })) }
+  if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .62 * H.hard * (scale > 1 ? 1 + (scale - 1) * .35 : scale); c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c)
+  const M = plan.length > H.beats.length ? plan[H.beats.length] * .8 : H.beats.reduce((m, q) => Math.max(m, q.g ?? 0), 0) * .62, B = tor && ort?.boss && H.end === 'king' ? ort.boss : {}
+  return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: st, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 40 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
 }
 
-// ── Feldzug: Level ab 11 ── jedes hat eine eigene Lage und eigene Schritte aus allen Bausteinen. Größen und Härten sind vorab gemessen (plan.json, haerte.json)
-export const FELD = 30 // so viele eigene Lagen, danach dieselben schwerer
+// ── Tagesschlachten: Level 111 bis 140 ── jedes hat eine eigene Lage und eigene Schritte aus allen Bausteinen. Größen und Härten sind vorab gemessen (plan.json, haerte.json)
+export const FELD = 30
 const LAGEN: { name: string; idee: string; start: number; first: string[]; mix: string[]; ends: EndKind[] }[] = [
   { name: 'Hagelschlag', idee: 'Katapulte vom ersten Schritt an', start: 14, first: ['beschuss', 'lawine'], mix: ['beschusshorde', 'mauer'], ends: ['fort', 'king'] },
   { name: 'Belagerung', idee: 'Zwei Mauern, zwei Stürme', start: 24, first: ['mauer', 'halbtor'], mix: ['wallmauer', 'laeufer'], ends: ['king', 'fort'] },
@@ -134,17 +121,22 @@ const LAGEN: { name: string; idee: string; start: number; first: string[]; mix: 
   { name: 'Treibjagd', idee: 'Der Baumriese flieht vor dir', start: 20, first: ['flucht', 'halbtor'], mix: ['speerwall', 'steg'], ends: ['grimm', 'grimm'] },
 ]
 const WO = ['am Damm', 'im Dorf', 'auf dem Friedhof', 'in den Bergen']
-export function feldzug(n: number): Hand {
+function tagwerk(n: number): Hand {
   const i = (n - 11) % FELD, r = rng(i * 733 + 5), L = LAGEN[(i * 3) % 10], pl = Math.floor(i / 10 + i) % 4, place = (['damm', 'dorf', 'friedhof', 'mine'] as PlaceId[])[pl], big = L.start > 100, beats: Beat[] = []
-  let g = L.start; const grow = (x: number) => { g = g * x + 9; return Math.round(g) }, W = ['halbtor', 'zweifass', 'halbschieber', 'wahl', 'spur', 'gabel', 'verlockung'], K = ['kette', 'reihen', 'schildwall', 'speerwall', 'laeufer', 'hexer', 'zange', 'waechter', 'beschusshorde'], T = ['steg', 'felsen', 'saegen', 'lawine', 'feuergasse', 'staemme']
+  let g = L.start; const grow = (x: number) => { g = g * x + 9; return Math.round(g) }, W = ['strudel', 'dreifach', 'halbtor', 'zweifass', 'halbschieber', 'wahl', 'spur', 'gabel', 'verlockung'], K = ['kette', 'reihen', 'schildwall', 'speerwall', 'laeufer', 'hexer', 'zange', 'waechter', 'beschusshorde'], T = ['steg', 'felsen', 'saegen', 'lawine', 'feuergasse', 'staemme']
   const own = L.mix.slice(), one = (a: string[]) => a.splice(Math.floor(r() * a.length), 1)[0], sd = () => r() < .5 ? 1 : -1, push = (k: string, d: number, wins: boolean) => beats.push(wins && !big ? b(k, grow(1.32), d, sd()) : f(k, d, sd()))
   L.first.forEach((k, j) => push(k, .5 + j * .1, !['karren', 'speerwall', 'saegen', 'tote1', 'reihen'].includes(k)))
   for (let j = 0; j < 7; j++) { const d = .65 + j * .06; if (j % 3 === 0 && !big) push(one(W), d, true); else if (j % 3 === 1 && own.length) { const k = one(own); push(k, d, ['halt', 'halttruhe', 'kaefigwache', 'graebergabel', 'saegewerk', 'staemme', 'steg'].includes(k)) } else push(r() < .6 ? one(K) : one(T), d, false) }
-  if (!big) beats.push(b('rast', grow(1.15)))
-  return { n, name: `${L.name} ${WO[pl]}`, idee: L.idee, place, mood: (['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'] as MoodId[])[(i * 5 + 1) % 8], end: L.ends[i % 2], hard: 1, rough: 1.05, start: L.start, at: L.first[0] === 'karren' ? 30 : 20, beats }
+  if (!big) beats.push(b('dreifach', grow(1.15)))
+  return { n: n + 100, name: `${L.name} ${WO[pl]}`, idee: L.idee, place, mood: (['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'] as MoodId[])[(i * 5 + 1) % 8], end: L.ends[i % 2], hard: 1, rough: 1.05, start: L.start, at: L.first[0] === 'karren' ? 30 : 20, beats }
 }
 /** Level nach Nummer. stufe = freiwillige Schädelstufe 0 bis 3 */
 export function levelFor(n: number, stufe = 0): Level {
-  const i = n > 10 + FELD ? (n - 11) % FELD + 11 : n, H = HAND.find(h => h.n === i) ?? feldzug(i), k = (haerte as Record<string, number>)[i] ?? .6, runde = Math.floor((n - i) / FELD), t = stufe + runde * .7
-  const L = handmade(H, k * (1 + .2 * t)); return { ...L, n, power: L.power * (1 + .1 * t), rough: L.rough * (1 + .12 * t) }
+  const i = n > 100 ? n : (n - 1) % ANZAHL + 1, k = (haerte as Record<string, number>)[i] ?? .6, runde = n > 100 ? 0 : Math.floor((n - i) / ANZAHL), t = stufe + runde * 1.5
+  const L = handmade(bau(i), k * (1 + .22 * t)); return { ...L, n, horde: 1 + .22 * t, power: L.power * (1 + .12 * t), rough: L.rough * (1 + .12 * t) }
+}
+/** Wer stärker ausgebaut ist als für das Level gedacht, trifft auf zähere Gegner. Aufwerten lohnt trotzdem */
+export function zaeher(L: Level, m: Meta, nr = L.n): Level {
+  const typ = 1 + .1 * (typLv(Math.max(1, nr)) - 1), own = m.squad.reduce((s, k) => s + 1 + .1 * (m.lv[k] - 1), 0) / m.squad.length, e = Math.max(0, own / typ - 1) * (nr < 7 ? 1.7 : .9), k = 1 + .9 * Math.max(0, own / typ - 1)
+  return k === 1 ? L : { ...L, power: L.power * k, horde: (L.horde ?? 1) * (1 + e), rough: L.rough * (1 + e), end: { ...L.end, hp: Math.round(L.end.hp * k) }, events: L.events.map(e => e.type === 'guard' || e.type === 'flee' ? { ...e, hp: Math.round(e.hp * k) } : e) }
 }

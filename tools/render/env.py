@@ -3,7 +3,7 @@
 import sys; sys.path.insert(0, '.')
 from lib import *
 import bmesh, colorsys
-JOB = sys.argv[1]; PLACE = sys.argv[2] if len(sys.argv) > 2 else 'damm'; SUF = '' if PLACE == 'damm' else '-' + PLACE; DORF = PLACE == 'dorf'; GRAB = PLACE == 'friedhof'; EIS = PLACE == 'mine'; P = 36.0; s = reset(24 if JOB != 'preview' else 16, -.05); s.world.node_tree.nodes['Background'].inputs[1].default_value = .8; rnd = random.Random(5); W = lambda a, b: rnd.uniform(a, b)
+JOB = sys.argv[1]; PLACE = sys.argv[2] if len(sys.argv) > 2 else 'damm'; SUF = '' if PLACE == 'damm' else '-' + PLACE; DORF = PLACE == 'dorf'; GRAB = PLACE == 'friedhof'; EIS = PLACE == 'mine'; KERK = PLACE == 'verlies'; BURG = PLACE == 'burg'; P = 36.0; s = reset(24 if JOB != 'preview' else 16, -.05); s.world.node_tree.nodes['Background'].inputs[1].default_value = .8; rnd = random.Random(5); W = lambda a, b: rnd.uniform(a, b)
 COL = s.collection
 def periodic(m, scale=1.0):
     """Koordinaten, die sich in y alle P Meter nahtlos wiederholen"""
@@ -42,6 +42,8 @@ stone = nmat('stein', [0x66585f, 0x93807c, 0xb59f8b], 1.6, .5, .8, .24, dist=.03
 earth = nmat('erde', [0x4d3b36, 0x6b5546, 0x75703c], 1.2, .8, .95)
 if GRAB: stone = nmat('stein', [0x3f4152, 0x5d6072, 0x7d8290], 1.5, .7, .85, .3, dist=.04, second=(0x4f6a4a, .5)); wallm = nmat('mauer', [0x4a4a5c, 0x6c6d80, 0x8f92a0], 1.3, .7, .9, .2, second=(0x51694a, .48), dist=.05); earth = nmat('erde', [0x23222c, 0x34323c, 0x46503c], 1.2, .8, .95)
 if EIS: stone = nmat('stein', [0x44536c, 0x5a6b85, 0x71839c], 1.5, .5, .8, .16, dist=.03, second=(0xaec6d8, .66)); wallm = nmat('mauer', [0x3a465e, 0x596a86, 0x7f92ab], 1.1, .7, .85, .18, second=(0xe6f3fa, .46), dist=.05); earth = nmat('erde', [0x2b3448, 0x3e4a62, 0xb9cddc], 1.1, .7, .9)
+if KERK: stone = nmat('stein', [0x4a4150, 0x6b5f6c, 0x8d7f86], 1.6, .55, .75, .26, dist=.03, second=(0x3c5a55, .64)); wallm = nmat('mauer', [0x4d4355, 0x72657a, 0x978a98], 1.3, .6, .85, .2, second=(0x3f5a52, .58), dist=.04); earth = nmat('erde', [0x1c1822, 0x2c2632, 0x3a3440], 1.2, .8, .95)
+if BURG: stone = nmat('stein', [0x77706f, 0x9c928c, 0xc0b4a4], 1.5, .45, .75, .2, dist=.03, second=(0x8d8a62, .7)); wallm = nmat('mauer', [0x6f6d7d, 0x918f9d, 0xb6b4bb], 1.3, .55, .85, .16, dist=.04); earth = nmat('erde', [0x54483f, 0x75665a, 0x8d7d6b], 1.2, .8, .95)
 if DORF: earth = nmat('erde', [0x7a5a3a, 0x9c774e, 0xb8935f], .9, 1.0, .95, dist=.06, second=(0xa5854f, .62))
 leafc = [mat('l%d' % i, c, .7) for i, c in enumerate([0xe8862a, 0xf0ad35, 0xc9502a, 0xd8c04a])]
 def leaf_mesh():
@@ -79,7 +81,7 @@ if JOB in ('road', 'preview'):
             o = [link('st', me, stone, (cx, y + d, -.13 + z), r) for d in ((0,) if 2 < i < n - 3 else (-P, 0, P))]; ROAD += o; x += w
     if PLACE == 'damm': leaves(260, -5.4, -3.2, .05, 2.2); leaves(260, 5.4, 3.2, .05, 2.2); leaves(90, -5, 5, .05)
     if GRAB: leaves(60, -5.4, -3.6, .05, 2.2); leaves(60, 5.4, 3.6, .05, 2.2)
-    tuft = mat('halm', 0x4a6048 if GRAB else 0xbfe0ee if EIS else 0x86953c, .8, col2=0x6d8468 if GRAB else 0xf2fbff if EIS else 0xb0a645, noise_scale=2)
+    tuft = mat('halm', 0x3d5148 if KERK else 0x4a6048 if GRAB else 0xbfe0ee if EIS else 0x86953c, .8, col2=0x6d8468 if GRAB else 0xf2fbff if EIS else 0xb0a645, noise_scale=2)
     for _ in range(260):
         sd = rnd.choice((-1, 1)); x = sd * (5.55 - abs(rnd.gauss(0, .5))); y = W(-P / 2, P / 2)
         t = bpy.data.meshes.new('t'); v = []; f = []
@@ -103,6 +105,26 @@ def walls():
             for i in range(24): y = -P / 2 + (i + .5) * 1.5; k = W(.75, 1.15); WALLS.append(link('w', bevel_box(k, k * 1.25, W(.7, 1.3), .16, 1, .16), wallm, (sd * W(6.0, 6.25), y, .25), (W(-.2, .2), W(-.2, .2), W(0, 3))))
             for y in (-13.5, -4.5, 4.5, 13.5): WALLS.append(link('p', bevel_box(.42, .42, 3.6, .06, 1, .03), ho, (sd * 6.35, y, 1.6), (0, sd * -.06, 0))); WALLS.append(link('q', bevel_box(.36, 1.5, .36, .05, 1, .02), ho, (sd * 6.3, y, 3.3)))
         return
+    if KERK: # hohe Kerkermauer mit Pfeilern, davor eine Bordkante
+        gi = mat('gitter', 0x3a3644, .4, metal=.7, col2=0x5c566a, noise=.2)
+        for sd in (-1, 1):
+            for i in range(24): WALLS.append(link('w', bevel_box(.7, 1.45, .5, .08, 1, .04), wallm, (sd * 6.0, -P / 2 + (i + .5) * 1.5, .15)))
+            for row in range(5):
+                for i in range(18):
+                    y = -P / 2 + (i + .5) * 2
+                    if row < 3 and (i + (4 if sd > 0 else 0)) % 9 in (2, 3): continue
+                    WALLS.append(link('w', bevel_box(.9, 1.95, .94, .08, 1, .05), wallm, (sd * 9.2, y, .45 + row * .95), (0, W(-.02, .02), W(-.02, .02))))
+            for k in range(2):
+                y0 = -P / 2 + ((2 if sd < 0 else 7) + k * 9) * 2 + 2
+                for b in range(9): bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=.07, depth=3, location=(sd * 9, y0 - 1.8 + b * .45, 1.4)); bpy.context.object.data.materials.append(gi); WALLS.append(bpy.context.object)
+                for z in (.5, 2.4): WALLS.append(link('g', bevel_box(.12, 4, .14, .02, 1), gi, (sd * 9, y0, z)))
+            for y in (-13.5, -4.5, 4.5, 13.5): WALLS.append(link('pf', bevel_box(1.3, 1.3, 5.2, .14, 1, .04), wallm, (sd * 8.7, y, 2.3))); WALLS.append(link('pk', bevel_box(1.6, 1.6, .4, .1, 1, .03), wallm, (sd * 8.7, y, 4.9)))
+        return
+    if BURG: # niedrige Hofmauer mit Zinnen
+        for sd in (-1, 1):
+            for i in range(20): WALLS.append(link('w', bevel_box(.9, 1.76, .8, .08, 1, .04), wallm, (sd * 6.02, -P / 2 + (i + .5) * 1.8, .3)))
+            for i in range(10): WALLS.append(link('z', bevel_box(.8, 1.1, .55, .08, 1, .03), wallm, (sd * 6.02, -P / 2 + (i + .5) * 3.6, .95)))
+        return
     if GRAB: # niedrige, teils eingestürzte Mauer mit Pfeilern
         for sd in (-1, 1):
             for i in range(20):
@@ -122,6 +144,8 @@ def walls():
 def h(x, y):
     a = y * 2 * math.pi / P; b = .45 * math.sin(a * 2 + x * .5) + .35 * math.cos(a * 3 - x * .33) + .3 * math.sin(a + x)
     if EIS: q = max(0, abs(x) - 9.5 - .8 * math.sin(a * 2 + (1 if x > 0 else 3))); return -.15 + b * .15 + min(9, q * 1.5 + max(0, math.sin(x * 1.3 + a * 5)) * q * .22)
+    if KERK: return -.1 + b * .03
+    if BURG: return -.12 + b * .04
     if DORF: return -.16 + b * .12 + max(0, abs(x) - 10) * .05
     if GRAB: return -.2 + b * .22 + max(0, abs(x) - 12) * .1
     if x < 0: return -2.5 + b * .5 - max(0, min(1, (-x - 8.6 + math.sin(a * 2) * .9 + math.sin(a * 5) * .35) / 2.2)) * 1.6 + max(0, (-x - 19 + math.sin(a * 3)) / 3) * 1.9
@@ -139,6 +163,8 @@ grass = nmat('wiese', [0x5f7a2e, 0x86983a, 0xb5a83f, 0xc99a3c], .55, .5, .95, di
 if DORF: grass = nmat('wiese', [0x6f8f35, 0x93a93f, 0xc9b54e, 0xe0c05a], .5, .5, .95, dist=.05)
 if GRAB: grass = nmat('wiese', [0x2c3b33, 0x40543f, 0x58694a, 0x6c6a4c], .6, .7, .95, dist=.06)
 if EIS: grass = nmat('wiese', [0x3c4a64, 0x5d7090, 0xa9c3d8, 0xeaf6fc], .5, .7, .9, dist=.08, second=(0xecf7fd, .5))
+if KERK: grass = nmat('wiese', [0x2a2430, 0x3f3745, 0x564c5a, 0x4a5a55], .7, .6, .9, dist=.05)
+if BURG: grass = nmat('wiese', [0x7d7266, 0x9a8d7a, 0xb8a98c, 0x8f9a58], .5, .5, .95, dist=.05)
 shore = nmat('ufer', [0x8a7550, 0xb59a68, 0xd0b983], .9, .5, .95)
 def water_mat():
     m = nmat('wasser', [0x0f6f86, 0x1d95a0, 0x46bdb4], .35, .35, .12, detail=3, dist=.05); return m
@@ -197,7 +223,30 @@ def props_mine():
     for x, y, f, k, a in [(8.4, -10.5, 'crates_stacked', .8, .3), (8.2, 7.6, 'barrel_large', .8, 0), (9.3, 7, 'barrel_small', .9, 0), (8.3, 15.5, 'box_large', .8, .5), (9.6, -1.5, 'rubble_large', .9, 1), (-10, -14.5, 'rubble_half', .9, 2), (-10, 4.5, 'keg', .8, 1.4)]: kit(f + '.gltf.glb', (x, y, h(x, y)), k, a)
     for sd in (-1, 1):
         for y in (-13.5, -4.5, 4.5, 13.5): kit('lantern_hanging.gltf', (sd * 5.85, y, 2.2), 1.5, 0) if False else kit('torch_mounted.gltf.glb', (sd * 6.05, y, 2.1), 1.1, math.pi / 2 * sd)
+def many(l, ext):
+    for x, y, f, k, a in l: kit(f + ext, (x, y, h(x, y)), k, a)
+def props_verlies():
+    many([(7.6, -15, 'barrel_large', .8, 0), (7.4, -10.8, 'box_large', .8, .3), (-7.4, -8, 'crates_stacked', .8, .2), (7.5, 1.4, 'keg', .8, 1.5), (-7.5, 1.2, 'rubble_half', .7, 1), (-7.3, 7.4, 'barrel_small_stack', .8, 0), (7.4, 8.3, 'table_medium_broken', .8, .8), (-7.4, 15.6, 'box_stacked', .8, .4), (7.5, 16, 'rubble_large', .6, 2), (-7.6, -16, 'trunk_large_A', .8, 1.5)], '.gltf.glb')
+    many([(-10.6, -11, 'coffin', 1.3, .2), (10.8, -1, 'ribcage', 1.5, .5), (-10.5, 7, 'skull', 1.8, 0), (10.6, 13.5, 'skull_candle', 1.8, 1)], '.gltf')
+    fl = mat('flamme', 0xffa83a, .5, 9)
+    for sd in (-1, 1):
+        for y in (-13.5, -4.5, 4.5, 13.5): kit('torch_mounted.gltf.glb', (sd * 8.0, y, 2.5), 1.4, math.pi / 2 * sd)
+        for i, y in enumerate((-9, 0, 9)): kit(('banner_red', 'banner_patternB_red', 'banner_shield_red')[i] + '.gltf.glb', (sd * 8.7, y + (2 if sd > 0 else -2), 3.2), 1.25, math.pi / 2 * sd)
+    ho = nmat('kbalken', [0x3f2818, 0x5f3e25, 0x7f5a36], 2.4, .5, .85, .25)
+    for y in (-9, 9):
+        for sd in (-1, 1): kit('pillar_decorated.gltf.glb', (sd * 11.5, y, -.1), 1.3, 0)
+    back = nmat('hinten', [0x2c2633, 0x443a4c, 0x5a4f60], 1, .5, .9, .2)
+    for sd in (-1, 1): PROPS.append(link('hinten', bevel_box(.6, P - .02, 8.5, .02, 1), back, (sd * 13.5, 0, 3.5)))
+def props_burg():
+    many([(13.2, -13, 'building_barracks_red', 6, -1.6), (-13.4, -8, 'building_blacksmith_red', 6, 1.6), (13, .5, 'building_archeryrange_red', 6, -1.6), (-13.6, 4.5, 'building_barracks_red', 6, 1.6), (13.4, 12.5, 'building_tavern_red', 6, -1.6), (-13.2, 14.6, 'building_well_red', 5.4, 0), (8, -6.5, 'weaponrack', 4.4, 1.6), (-8, -14.5, 'weaponrack', 4.4, -1.6), (-8.4, -1.8, 'target', 4.4, 1.4), (-8.4, 1, 'target', 4.4, 1.6), (8.2, 6.8, 'crate_A_big', 3.8, .3), (8.9, 7.8, 'barrel', 4.2, 0), (-8.2, 10, 'tent', 4.5, 1.2), (8.6, 16, 'sack', 4.6, 1), (8.2, -16, 'bucket_arrows', 5, 1), (8, -1, 'cannonball_pallet' if False else 'crate_long_A', 3.8, .7)], '.gltf')
+    for sd in (-1, 1):
+        for i, y in enumerate((-13.5, 4.5)): kit('building_tower_A_red.gltf', (sd * 20.5, y, -.2), 7, 0)
+        for i in range(12): WALLS.append(link('hm', bevel_box(1.6, 2.94, 5.4, .1, 1, .03), wallm, (sd * 20.5, -P / 2 + (i + .5) * 3, 2.4))); WALLS.append(link('hz', bevel_box(1.7, 1.5, .9, .1, 1, .03), wallm, (sd * 20.5, -P / 2 + (i + .5) * 3, 5.5)))
+        for y in (-9, 0, 9): kit('flag_red.gltf', (sd * 6.9, y + (4.5 if sd > 0 else 0), -.1), 5.4, 0); 
+        for y in (-4.5, 13.5) if sd < 0 else (-13.5, 4.5): kit('post_lantern.gltf', (sd * 6.4, y, .1), 1.15, math.pi / 2 * (1 if sd < 0 else -1))
 def props():
+    if KERK: return props_verlies()
+    if BURG: return props_burg()
     if EIS: return props_mine()
     if DORF: return props_dorf()
     if GRAB: return props_friedhof()
@@ -226,7 +275,7 @@ def ground():
             o.data.materials.append(grass); o.data.materials.append(shore)
             for p in o.data.polygons: p.material_index = 1 if -3.6 < p.center.z < -2.62 and p.center.x < -7.6 else 0
     if PLACE == 'damm': w = bpy.data.meshes.new('wasser'); w.from_pydata([(-25.4, -P / 2 - 2, -3.0), (-7, -P / 2 - 2, -3.0), (-7, P / 2 + 2, -3.0), (-25.4, P / 2 + 2, -3.0)], [], [(0, 1, 2, 3)]); GROUND.append(link('wasser', w, water_mat()))
-    tuft = [mat('h%d' % i, c, .85) for i, c in enumerate([0x3f5542, 0x566a4c, 0x6f7353] if GRAB else [0xcfe6f2, 0xeaf6fc, 0x9fc4da] if EIS else [0x7f9436, 0xa3a340, 0xc4a942])]; fl = [mat('b%d' % i, c, .6) for i, c in enumerate([0xffffff, 0xffd84a, 0xe86a7a])]
+    tuft = [mat('h%d' % i, c, .85) for i, c in enumerate([0x3f5542, 0x566a4c, 0x6f7353] if GRAB else [0x35303c, 0x4a5a50, 0x2c2832] if KERK else [0xcfe6f2, 0xeaf6fc, 0x9fc4da] if EIS else [0x7f9436, 0xa3a340, 0xc4a942])]; fl = [mat('b%d' % i, c, .6) for i, c in enumerate([0xffffff, 0xffd84a, 0xe86a7a])]
     ts = []
     for q in range(9):
         t = bpy.data.meshes.new('t'); v = []; f = []
@@ -234,7 +283,7 @@ def ground():
         t.from_pydata(v, [], f); t.materials.append(tuft[q % 3]); ts.append(t)
     fm = []
     for m in fl: bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, radius=.09, segments=6); t = bpy.data.meshes.new('fl'); bm.to_mesh(t); bm.free(); t.materials.append(m); fm.append(t)
-    for i in range(1500 if EIS else 5200):
+    for i in range(500 if KERK else 1400 if BURG else 1500 if EIS else 5200):
         x = rnd.choice((-1, 1, 1)) * W(6.6, 25); y = W(-P / 2, P / 2); z = h(x, y)
         if z < -2.75 and x < 0: continue
         me = rnd.choice(ts) if rnd.random() < .93 else rnd.choice(fm); SCAT.append(link('g', me, None, (x, y, z + (.25 if me in fm else 0)), (0, 0, W(0, 6)), (W(.7, 1.4),) * 3))

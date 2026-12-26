@@ -6,9 +6,9 @@ export interface Pickup { x: number; f: number; reward: Reward; t: number }
 export interface Enemy { id: number; kind: EnemyKind; x: number; f: number; hp: number; max: number; awake: boolean; flash: number; push: number; phase: number; held: number; claims: number; cast: number; up: number; name: string; next: Enemy | null }
 export interface Arrow { style: 0 | 1 | 2; x: number; f: number; vx: number; sp: number; dmg: number; pierce: number; splash: number; left: number; w: number; last: Enemy | null } // style: Pfeil, Lichtkugel, Klingenwelle
 export interface Panel { def: PanelDef; x0: number; x1: number; value: number; acc: number; bump: number }
-export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number }
+export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
-export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: 'intro' | 'idle' | 'slam' | 'half' | 'lane' | 'adds' | 'wave' | 'bombs' | 'elite' | 'dead'; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
+export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
 export type EvName = 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
 export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
@@ -16,25 +16,25 @@ export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) =
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v
 const CELL = 1, COLS = 14, ROWS = 64
 /** Schaden für den nächsten Punkt eines Tors */
-export const panelCost = (p: Panel, leicht = false) => { const d = p.def as { hits?: number; max?: number }, m = d.max ?? 1e9, o = Math.max(0, p.value - m + 1); return (d.hits ?? 1) * (o ? (1.6 + 2.2 * o / Math.max(5, m * .4)) * (leicht ? .35 : 1) : 1) }
+export const panelCost = (p: Panel, leicht = false) => { const d = p.def as { hits?: number; max?: number }, m = d.max ?? 1e9, o = Math.max(0, p.value - m + 1); return (d.hits ?? 1) * (o ? (1.6 + 2.2 * o / Math.max(5, m * .4)) * (leicht ? .5 : 1) : 1) }
 export const laneOf = (x: number) => x < -1.75 ? -1 : x > 1.75 ? 1 : 0
-export interface Hold { t: number; dur: number; next: number; waves: HoldWave[]; prize: Thing | null; half: number; f: number }
+export interface Hold { e: number; frei: number; t: number; dur: number; next: number; waves: HoldWave[]; prize: Thing | null; half: number; f: number }
 export const fireOn = (t: Thing, time: number) => ((time + t.ph) / t.sp % 1 + 1) % 1 < CFG.fire.duty
 
 export class Game {
   phase: 'ready' | 'run' | 'boss' | 'win' | 'lose' = 'ready'
   level!: Level; meta: Meta = newMeta()
   time = 0; dist = 0; speed = 0; x = 0; targetX = 0
-  count = 0; best = 0; weapon = 0; kills = 0; perfects = 0; rx = 1; rz = 1
+  count = 0; best = 0; weapon = 0; kills = 0; perfects = 0; rx = 1; rz = 1; rb = 1; masse = 0 // rz = Länge nach vorn, rb = Länge nach hinten, masse = 0 bis 1 ab 120 Leuten
   units: Unit[] = []; enemies: Enemy[] = []; arrows: Arrow[] = []; things: Thing[] = []; pickups: Pickup[] = []; zones: Zone[] = []
   boss: Boss | null = null
   emit: Emit = () => {}
   lost: Partial<Record<Cause, number>> = {}; private cause: Cause = 'foe' // woran wie viele gefallen sind
   elite: Enemy | null = null; chase: { f: number; to: number; sp: number; bite: number } | null = null; tight = 9; private side = 0; private eliteLoot = 0
-  gate = -1; get gateF() { return this.level.bossAt + 31 } // gate = Sekunden seit dem Rammstoß gegen das Burgtor
-  flow = 0; hold: Hold | null = null; ally: { x: number; f: number; cd: number; swing: number; t: number } | null = null; cart: { hp: number; max: number } | null = null; prey: Boss | null = null; private preyTo = 0; private preyHit = 0; private siege: { to: number; every: number; cd: number } | null = null; private wayN = 0; private volley = 0
+  gate = -1; get gateF() { return this.level.tor ? this.level.bossAt + 31 : 1e6 } get zielF() { return this.level.bossAt + (this.level.end.kind === 'ziel' ? 0 : 24) } // gate = Sekunden seit dem Rammstoß gegen das Burgtor
+  flow = 0; hold: Hold | null = null; ally: { x: number; f: number; cd: number; swing: number; t: number; v: number } | null = null; cart: { hp: number; max: number } | null = null; prey: Boss | null = null; private preyTo = 0; private preyHit = 0; private siege: { to: number; every: number; cd: number } | null = null; private wayN = 0; private volley = 0
   fury = 0; guard = 0 // guard = Anteil der Verluste, den Nahkämpfer abfangen
-  private volleyT = 0; private rank = 0; private rxGoal = 1; private rzGoal = 1; private slotT = 0; private wall = false
+  private volleyT = 0; private rank = 0; private rxGoal = 1; private rzGoal = 1; private rbGoal = 1; private spur: number[] = []; private zug = 0; private spurAt = 0; private slotT = 0; private wall = false
   private next = 0; private ids = 0; private eid = 0; private seed = 1; private given = 0
   private enemyPool: Enemy[] = []; private arrowPool: Arrow[] = []; private unitPool: Unit[] = []; private close: Enemy[] = []
   private grid: (Enemy | null)[] = new Array(COLS * ROWS).fill(null)
@@ -53,14 +53,19 @@ export class Game {
     this.phase = 'ready'; this.time = this.dist = this.speed = this.x = this.targetX = 0
     this.kills = this.next = this.given = this.perfects = 0; this.weapon = this.rune('glut') ? 1 : 0
     this.enemyPool.push(...this.enemies); this.arrowPool.push(...this.arrows); this.unitPool.push(...this.units)
-    this.enemies.length = this.arrows.length = this.units.length = this.things.length = this.zones.length = this.pickups.length = this.close.length = 0; this.volleyT = .3; this.fury = 0; this.rank = 0
+    this.enemies.length = this.arrows.length = this.units.length = this.things.length = this.zones.length = this.pickups.length = this.close.length = 0; this.volleyT = .3; this.fury = this.serie = 0; this.rank = 0
     this.lost = {}; this.cause = 'foe'; this.elite = null; this.chase = null; this.tight = 9; this.side = 0; this.wayN = 0; this.flow = 0; this.hold = this.ally = this.cart = this.prey = this.siege = null; this.preyHit = 0; this.volley = 2; this.gate = -1
     this.spent.clear(); this.later.length = 0; this.boss = null; this.count = this.best = 0
-    this.gain(level.start + META.campStart * (meta.camp - 1), true); this.rx = this.rxGoal; this.rz = this.rzGoal; this.slots()
-    for (const u of this.units) { u.x = this.x + u.sx * this.rx; u.f = u.sf * this.rz }
+    this.gain(level.start + META.campStart * (meta.camp - 1), true); this.rx = this.rxGoal; this.rz = this.rzGoal; this.rb = this.rbGoal; this.masse = this.big; this.spur.length = 0; this.zug = 0; this.spurAt = 0; this.slots()
+    for (const u of this.units) { u.x = this.mx + u.sx * this.rx; u.f = this.tief(u.sf) }
   }
   start() { if (this.phase === 'ready') this.phase = 'run' }
-  get limit() { return CFG.road.half - Math.min(this.rx, this.rxGoal, this.tight) - 0.05 }
+  /** Der Hauptmann (x) kommt auf jede Spur. Am Rand rückt die Armee zusammen und bleibt mit ihrer Mitte (mx) auf der Straße */
+  get limit() { return this.tight < 9 ? CFG.road.half - Math.min(this.rx, this.rxGoal, this.tight) - .05 : CFG.army.reach }
+  mitte(x: number, rx = this.rx) { const m = Math.max(0, CFG.road.half - .05 - rx); return clamp(x, -m, m) }
+  get mx() { return this.mitte(this.x) }
+  /** Breite der Armee, wenn der Hauptmann bei x steht */
+  breite(x: number) { const w = this.rxGoal, frei = CFG.road.half - w; return Math.min(this.tight, w * (1 - CFG.army.squeeze * clamp((Math.abs(x) - frei) / Math.max(.4, CFG.army.reach - frei), 0, 1))) }
 
   gain(n: number, quiet = false) {
     this.count += n; this.best = Math.max(this.best, this.count)
@@ -69,7 +74,7 @@ export class Game {
     while (this.units.length < want) {
       const u = this.unitPool.pop() ?? {} as Unit, a = this.rnd() * 6.28
       u.kind = sq[this.given++ % sq.length]; u.hp = this.hpMax[u.kind]; u.tgt = null; u.tid = 0; u.wear = 0; u.seek = this.rnd() * .1; u.atk = 0; u.swing = 9; u.out = false; u.turn = this.given; u.sx = u.sf = 0
-      u.x = this.x + Math.cos(a) * (this.rx + .4); u.f = Math.sin(a) * (this.rz + .4)
+      u.x = this.mx + Math.cos(a) * (this.rx + .4); u.f = Math.sin(a) * ((Math.sin(a) > 0 ? this.rz : this.rb) + .4)
       u.cd = 0; u.recoil = 0; u.since = 9; u.phase = this.rnd() * 6.28; u.pop = quiet ? 1 : -4 * gap * k++; u.flash = quiet ? 0 : 1
       this.units.push(u)
     }
@@ -98,9 +103,14 @@ export class Game {
     this.unitPool.push(u)
   }
   private free(u: Unit) { if (u.tgt && u.tgt.id === u.tid) u.tgt.claims--; u.tgt = null }
+  private get big() { return clamp((this.units.length - 120) / 280, 0, 1) }
+  private tief(sf: number) { return sf * (sf > 0 ? this.rz : this.rb) }
+  /** Wo die Mitte der Armee war, als sie d Meter weiter hinten stand: die hinteren Reihen laufen in der Spur nach */
+  private spurX(d: number) { const S = this.spur, i = d * 4, k = Math.floor(i); if (S.length < 2) return this.mx; const a = S[Math.max(0, S.length - 1 - k)], b = S[Math.max(0, S.length - 2 - k)]; return a + (b - a) * (i - k) }
   private shape() {
     const A = CFG.army, n = this.units.length + 3
-    this.rxGoal = Math.min(this.phase === 'boss' ? A.bossHalfWidth : A.maxHalfWidth, A.spacing * Math.sqrt(n)); this.rzGoal = Math.min(A.maxHalfLength, n * A.spacing ** 2 / this.rxGoal); this.slotT = Math.min(this.slotT, .1)
+    const m = this.big, mix = (v: number[]) => v[0] + (v[1] - v[0]) * m, boss = this.phase === 'boss', F = (A.area[0] + A.area[1] * n) * (boss ? .8 : 1)
+    this.rxGoal = Math.min(mix(boss ? A.bossHalfWidth : A.halfWidth), Math.sqrt(F / Math.PI) * 1.15); const len = 2 * F / Math.PI / this.rxGoal; this.rzGoal = Math.min(mix(A.front), len / 2); this.rbGoal = len - this.rzGoal; this.slotT = Math.min(this.slotT, .1)
     let g = 0; for (const u of this.units) g += TROOPS[u.kind].guard; this.guard = Math.min(.3, g / Math.max(1, this.units.length) * .5); this.wall = this.perk('knight', 0) && this.meta.squad.includes('knight')
   }
   /** Plätze in der Formation: Nahkämpfer vorne, Fernkämpfer dahinter, möglichst kurze Wege */
@@ -117,6 +127,8 @@ export class Game {
     e.id = ++this.eid; e.kind = kind; e.x = clamp(x, -4.8, 4.8); e.f = f; e.hp = e.max = c.hp * this.level.power; e.awake = awake; e.flash = e.push = e.held = e.claims = 0; e.cast = .8 + this.rnd(); e.phase = this.rnd() * 6.28; e.next = null; e.up = 1; e.name = ''
     this.enemies.push(e); return e
   }
+  /** Wer mit mehr Leuten kommt als gedacht, trifft auf größere Horden */
+  private mehr(n: number, e = 0, kind: EnemyKind = 'grunt') { const k = (e ? clamp((this.count / e) ** CFG.crowd.up, 1, CFG.crowd.max) : 1) * (this.level.horde ?? 1); return n < 2 && kind !== 'grunt' ? n : Math.min(Math.max(n, 340), Math.round(n * k)) }
   private pack(kind: EnemyKind, n: number, x: number, width: number, at: number, awake = false, rise = false) {
     const gap = { guard: 3, brute: 2.2, shaman: 3, shield: 1.05, spear: .95, runner: .95, grunt: .82 }[kind], cols = Math.max(1, Math.floor(width / gap)), dense = n > 60 || kind === 'shield' ? 1 : 1.9
     for (let i = 0; i < n; i++) {
@@ -124,33 +136,46 @@ export class Game {
       this.spawnEnemy(kind, x + (inRow === 1 ? 0 : (c / (inRow - 1) - .5) * width) + (this.rnd() - .5) * (kind === 'shield' ? .1 : .5), at + run + r * gap * dense + (this.rnd() - .5) * (kind === 'shield' ? .2 : .6), awake || run > 0).up = rise ? 0 : 1
     }
   }
+  /** Im letzten Moment ausgewichen: Kampfrausch und Nachzügler. Mehrere hintereinander zählen immer mehr, ein Treffer beendet die Serie */
+  serie = 0
+  private perfekt() {
+    this.perfects++; this.serie++; const n = 1 + Math.round(this.count * .04 * Math.min(4, this.serie)); this.fury = CFG.perfect.fury * (1 + this.rune('rausch')); this.emit('perfect', this.x, this.dist, this.serie); this.gain(n)
+  }
+  /** Falle merkt sich, wann die Armee zuletzt in ihrer Bahn stand, und wertet beim Vorbeilaufen aus */
+  private knapp(t: Thing, r: number, len = 0) {
+    const d = t.f - this.dist; if (t.nah === -9) return; if (t.cap >= 0) { t.nah = -9; this.serie = 0; return }
+    const rel = this.speed + t.roll; if (d > this.rz && d < this.rz + rel * CFG.perfect.falle && Math.abs(this.mx - t.x) < r + this.rx * .55) t.nah = this.time
+    if (d + len < -Math.min(this.rb, 3)) { if (t.nah) this.perfekt(); t.nah = -9 }
+  }
   private thing(type: Thing['type'], f: number, x = 0): Thing {
     const t: Thing = { id: ++this.ids, type, look: '', f, panels: [], x, cx: x, w: 0, amp: 0, sp: 0, ph: 0, cap: -1, hp: 0, max: 0, reward: null, bump: 0, roll: 0, bomb: false, fuse: -1 }
     this.things.push(t); return t
   }
+  /** Nachschub muss man sich verdienen: Wer viel weniger Leute hat als geplant, findet auch kleinere Trupps. So zählt jeder Fehler bis ins Finale */
+  private lohn(n: number, e = 0) { return n > 0 && e ? Math.max(1, Math.round(n * clamp((this.count / e) ** .7, .55, 1))) : n }
   private soft(hp: number) { return Math.max(1, Math.round(hp)) }
   private spawnAhead() {
     const evs = this.level.events
     while (this.next < evs.length && evs[this.next].at < this.dist + 66) {
       const e = evs[this.next++]
       switch (e.type) {
-        case 'gates': { const t = this.thing('gates', e.at); t.amp = e.slide ?? 0; for (const q of e.panels) { const p = this.rune('zugabe') && q.def.op === 'add' && !q.def.hits && q.def.n > 0 ? { ...q, def: { ...q.def, hits: Math.max(2, this.count * .45), max: Math.round(q.def.n * 1.6) } } : q; t.panels.push({ def: p.def, x0: p.x0, x1: p.x1, value: p.def.n, acc: 0, bump: 0 }) } break }
-        case 'barrel': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.reward = e.reward; break }
+        case 'gates': { const t = this.thing('gates', e.at); t.amp = e.slide ?? 0; for (const q0 of e.panels) { const m = q0.def as { max?: number }, q = q0.def.op === 'add' && q0.def.n > 0 ? { ...q0, def: { ...q0.def, n: this.lohn(q0.def.n, e.e), ...(m.max ? { max: Math.max(this.lohn(m.max, e.e), this.lohn(q0.def.n, e.e) + 2) } : {}) } } : q0, p = this.rune('zugabe') && q.def.op === 'add' && !q.def.hits && q.def.n > 0 ? { ...q, def: { ...q.def, hits: Math.max(2, this.count * .45), max: Math.round(q.def.n * 1.45) } } : q; t.panels.push({ def: p.def, x0: p.x0, x1: p.x1, value: p.def.n, acc: 0, bump: 0 }) } break }
+        case 'barrel': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.reward = 'troops' in e.reward && e.reward.troops ? { ...e.reward, troops: this.lohn(e.reward.troops, e.e) } : e.reward; break }
         case 'bomb': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.bomb = true; t.amp = e.roll ?? 0; break }
-        case 'banners': for (let i = 0; i < e.count; i++) this.thing('gates', e.at + i * e.gap).panels.push({ def: this.rune('zugabe') ? { op: 'add', n: e.n, hits: Math.max(2, this.count * .3), max: Math.round(e.n * 1.6) } : { op: 'add', n: e.n }, x0: e.x - 1.15, x1: e.x + 1.15, value: e.n, acc: 0, bump: 0 }); break
+        case 'banners': { const k = this.lohn(e.n, e.e); for (let i = 0; i < e.count; i++) this.thing('gates', e.at + i * e.gap).panels.push({ def: this.rune('zugabe') ? { op: 'add', n: k, hits: Math.max(2, this.count * .3), max: Math.round(k * 1.45) } : { op: 'add', n: k }, x0: e.x - 1.15, x1: e.x + 1.15, value: k, acc: 0, bump: 0 }) } break
         case 'saw': { const t = this.thing('saw', e.at, e.x); t.amp = e.amp; t.sp = e.speed; t.ph = e.ph; break }
         case 'rock': { const t = this.thing('rock', e.at + 10, e.x); t.amp = e.roll; break }
         case 'fire': { const t = this.thing('fire', e.at, e.x); t.w = e.w; t.sp = e.per; t.ph = e.ph; break }
         case 'fence': { const t = this.thing('fence', e.at, e.x); t.w = e.w; t.hp = t.max = this.soft(e.hp); break }
-        case 'pack': this.pack(e.kind, e.n, e.x ?? 0, e.width ?? 2, e.at, false, e.rise); break
+        case 'pack': this.pack(e.kind, this.mehr(e.n, e.e, e.kind), e.x ?? 0, e.width ?? 2, e.at, false, e.rise); break
         case 'log': { const t = this.thing('log', e.at + 11, e.x); t.w = e.w; t.amp = e.roll; break }
         case 'pit': { const t = this.thing('pit', e.at, e.x); t.w = e.w; t.amp = e.len; break }
         case 'fork': { const t = this.thing('fork', e.at); t.amp = e.len; t.sp = e.ways ?? 2; break }
-        case 'cage': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.reward = { troops: e.troops }; t.look = 'kaefig'; break }
+        case 'cage': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.reward = { troops: this.lohn(e.troops, e.e) }; t.look = 'kaefig'; break }
         case 'wall': { const t = this.thing('wall', e.at); t.w = 10.4; t.hp = t.max = this.soft(e.hp); t.sp = e.every; t.ph = 1.2; break }
         case 'hold': case 'siege': case 'cart': case 'flee': this.later.push(e); break
         case 'sign': this.thing('sign', e.at, e.x).bomb = e.danger; break
-        case 'guard': { const g = this.spawnEnemy('guard', 0, e.at); g.hp = g.max = e.hp; g.name = e.name; g.cast = 1.4; this.eliteLoot = e.troops; break }
+        case 'guard': { const g = this.spawnEnemy('guard', 0, e.at); g.hp = g.max = e.hp; g.name = e.name; g.cast = 1.4; this.eliteLoot = this.lohn(e.troops, e.e); break }
         case 'chase': this.thing('sign', e.at).cap = e.len; this.things[this.things.length - 1].sp = e.speed
       }
     }
@@ -163,33 +188,43 @@ export class Game {
     else if (e.type === 'cart') this.cart = { hp: e.hp, max: e.hp }
     else if (e.type === 'flee') { this.prey = { kind: 'grimm', name: 'Wurzelgrimm', x: 0, f: this.dist + 34, hp: e.hp, max: e.hp, t: 0, step: 0, mode: 'idle', supply: 0, flash: 0, rage: false, combo: false, armor: 0, age: 0, lunge: 0, waves: [], next: 0 }; this.preyTo = e.at + e.len; this.emit('fleeIn', 0, this.prey.f, 0) }
     else if (e.type === 'hold') {
-      const t = this.thing('barrel', this.dist + 13, e.prize.x); t.look = e.prize.look; t.hp = t.max = e.prize.hp; t.reward = e.prize.reward; t.w = 1.6
-      this.hold = { t: 0, dur: e.dur, next: 0, waves: e.waves, prize: t, half: e.prize.half, f: this.dist }; this.emit('holdIn', e.prize.x, t.f, e.dur)
+      const t = this.thing('barrel', this.dist + 13, e.prize.x); t.look = e.prize.look; t.hp = t.max = Math.round(Math.max(e.prize.hp, this.kraft() * (e.prize.look === 'eis' ? 11 : 6.5))); t.reward = e.prize.reward; t.w = 1.6
+      this.hold = { e: e.e ?? 0, frei: -1, t: 0, dur: e.dur, next: 0, waves: e.waves, prize: t, half: e.prize.half, f: this.dist }; this.emit('holdIn', e.prize.x, t.f, e.dur)
     }
   }
   private stepHold(h: Hold, dt: number) {
-    h.t += dt; while (h.next < h.waves.length && h.waves[h.next].t <= h.t) { const w = h.waves[h.next++]; this.pack(w.kind, w.n, w.lane * CFG.hold.lane, 2.3, this.dist + 33, true) }
-    const p = h.prize; if (p && p.hp <= 0) h.prize = null
+    h.t += dt; while (h.next < h.waves.length && h.waves[h.next].t <= h.t) { const w = h.waves[h.next++]; this.pack(w.kind, this.mehr(w.n, h.e, w.kind), w.lane * CFG.hold.lane, 2.3, this.dist + 33, true) }
+    const p = h.prize; if (p && p.hp <= 0) { h.prize = null; h.frei = 0; if ('ally' in p.reward!) this.riese(p.x, p.f) } if (h.frei >= 0) h.frei += dt
     else if (p && h.half && p.hp < p.max / 2) { this.pickups.push({ x: p.x, f: p.f, reward: { troops: h.half }, t: 0 }); h.half = 0; this.emit('half50', p.x, p.f, 0) }
-    if ((h.t > h.dur && !this.enemies.length) || h.t > h.dur + 14 || (!h.prize && h.next >= h.waves.length && !this.enemies.length)) { if (h.prize) { const k = this.things.indexOf(h.prize); if (k >= 0) this.things.splice(k, 1) } this.emit('holdOut', 0, this.dist + 13, h.prize ? 0 : 1); this.hold = null }
+    if ((h.t > h.dur && !this.enemies.length) || h.t > h.dur + 14 || (!h.prize && h.frei > 2.6 && h.next >= h.waves.length && !this.enemies.length)) { if (h.prize) { const k = this.things.indexOf(h.prize); if (k >= 0) this.things.splice(k, 1) } this.emit('holdOut', 0, this.dist + 13, h.prize ? 0 : 1); this.hold = null }
   }
+  /** Der Riese steigt dort aus dem Eis, wo er gefangen war */
+  private riese(x: number, f: number) { this.ally = { x, f, cd: 1, swing: 9, t: 0, v: 0 }; this.emit('ally', x, f, 0) }
+  /** Schaden je Sekunde, den die Armee gerade auf ein großes Ziel bringt */
+  private kraft() { let p = 0; for (const u of this.units) { const T = TROOPS[u.kind]; p += this.dmg[u.kind] * T.rate * (T.melee ? CFG.melee.bossDmg : 1) } return p * CFG.weapons[this.weapon].dmg * this.count / Math.max(1, this.units.length) }
   /** Katapult: Einschlag dort, wo die Armee gleich ist, wenn sie nicht ausweicht */
   private shell(x: number, warn = CFG.siege.warn) { const stop = this.phase === 'boss' || this.speed < 1.5; this.zones.push({ kind: 'shot', x: clamp(x, -4.2, 4.2), f: this.dist + (stop ? 0 : this.speed * warn), r: CFG.siege.radius, x0: 0, x1: 0, t: 0, dur: warn, lastIn: -9, owner: 0 }); this.emit('warn', x, this.dist, 2) }
   private hurtCart(n: number) { const c = this.cart!; c.hp -= n; this.emit('cartHit', this.x, this.dist, 0); if (c.hp > 0) return; this.cart = null; this.emit('cartDead', this.x, this.dist + this.rz, 0); this.cause = 'cart'; this.lose(this.count * .4, this.x, this.dist, true); this.cause = 'foe' }
   /** Mit Schwung in die Horde: die ersten Reihen fliegen */
   private ram() {
-    const F = CFG.flow, k = 1 + this.rune('donner'), dmg = Math.max(3, this.count * F.dmg * CFG.weapons[this.weapon].dmg) * k; let n = 0
-    for (const e of this.close) { const d = e.f - this.dist - this.rz; if (d > F.reach * k || Math.abs(e.x - this.x) > this.rx + 1) continue; e.hp -= e.kind === 'spear' ? dmg * .4 : dmg; e.push = e.kind === 'brute' || e.kind === 'guard' ? 2 : 10; e.flash = 1; n++ }
+    const F = CFG.flow, k = 1 + this.rune('donner') + this.masse * .6, dmg = Math.max(3, this.count * F.dmg * CFG.weapons[this.weapon].dmg) * k; let n = 0
+    for (const e of this.close) { const d = e.f - this.dist - this.rz; if (d > F.reach * k || Math.abs(e.x - this.mx) > this.rx + 1) continue; e.hp -= e.kind === 'spear' ? dmg * .4 : dmg; e.push = e.kind === 'brute' || e.kind === 'guard' ? 2 : 10; e.flash = 1; n++ }
     if (n > 2) this.emit('ram', this.x, this.dist + this.rz + 1, n); this.flow = .1
   }
   private stepAlly(dt: number) {
-    const a = this.ally!, A = CFG.ally, side = this.x > .5 ? -1 : this.x < -.5 ? 1 : a.x > this.x ? 1 : -1; a.t += dt; a.swing += dt; let e: Enemy | null = null, bd = 1e9
-    for (const q of this.close) { const d = Math.hypot(q.x - a.x, q.f - a.f); if (q.f - this.dist < 9 && d < bd) { bd = d; e = q } } const b = this.phase === 'boss' && this.boss && this.boss.kind !== 'horde' && this.boss.mode !== 'intro' && this.boss.mode !== 'dead' ? this.boss : null
-    const gx = e ? e.x : b ? b.x + side * 2.4 : clamp(this.x + side * (this.rx + 1.1), -4.6, 4.6), gf = e ? e.f - 1.4 : b ? b.f - 2.6 : this.dist + 1.6, k = 1 - Math.exp(-(e || b ? 5 : 7) * dt); a.x += (gx - a.x) * k; a.f += (gf - a.f) * k + (e || b ? 0 : this.speed * dt * (1 - k))
-    if ((a.cd -= dt) > 0 || this.phase === 'win' || (!e && !b) || (e && bd > 3)) return
+    const a = this.ally!, A = CFG.ally; a.t += dt; a.swing += dt; a.v = 0; if (a.t < A.rise) return // richtet sich erst auf
+    let e: Enemy | null = null, bd = 1e9, wand: Thing | null = null; const eng = this.tight < 9, side = this.x > .5 ? -1 : this.x < -.5 ? 1 : a.x > this.x ? 1 : -1
+    for (const q of this.enemies) { const d = Math.hypot(q.x - a.x, q.f - a.f); if (q.up === 1 && q.hp > 0 && q.f - this.dist < 10 && q.f > this.dist - 1 && d < bd && (!eng || laneOf(q.x) === laneOf(a.x))) { bd = d; e = q } }
+    for (const t of this.things) if (t.type === 'wall' && t.hp > 0 && t.f - this.dist < 11) wand = t
+    const b = this.phase === 'boss' && this.boss && this.boss.kind !== 'horde' && this.boss.mode !== 'intro' && this.boss.mode !== 'dead' ? this.boss : null
+    // In Engstellen und auf freier Strecke geht er voran, im Gefecht dorthin, wo zugeschlagen wird
+    const goal = e ? [e.x, e.f - 1.5] : wand ? [clamp(a.x, -3.4, 3.4), wand.f - 1.9] : b ? [b.x + side * 2.7, b.f - 2.8] : eng ? [this.hold ? a.x : this.mx, this.dist + this.rz + 2.6] : [clamp(this.mx, -3.4, 3.4), this.dist + this.rz + 3]
+    const dx = goal[0] - a.x, df = goal[1] - a.f, d = Math.hypot(dx, df), v = Math.min(A.speed + (e || b ? 0 : this.speed * .5), d * 5) * dt; if (d > .05) { a.x += dx / d * v; a.f += df / d * v; a.v = v / dt }
+    if (!e && !b && !wand && d > 14) a.f = goal[1] - 14 // nie weit zurückfallen
+    if ((a.cd -= dt) > 0 || this.phase === 'win' || (e ? bd > 3 : d > 1)) return; if (!e && !b && !wand) return
     a.cd = A.every; a.swing = 0; const dmg = Math.max(18, this.count * A.dmg * CFG.weapons[this.weapon].dmg)
-    if (e) for (const q of this.enemies) if (q.up === 1 && Math.hypot(q.x - a.x, q.f - a.f - 1) < A.radius) { q.hp -= dmg; q.flash = 1; q.push = q.kind === 'guard' ? .5 : 7 }
-    if (!e && b) this.hurtBoss(b, dmg * 1.6, a.x); this.emit('allyHit', a.x, a.f + 1.5, 0)
+    for (const q of this.enemies) if (q.up === 1 && Math.hypot(q.x - a.x, q.f - a.f - 1) < A.radius) { q.hp -= dmg; q.flash = 1; q.push = q.kind === 'guard' ? .5 : 9 }
+    if (!e && wand) wand.hp -= dmg * 2.5; else if (!e && b) this.hurtBoss(b, dmg * 1.8, a.x); this.emit('allyHit', a.x, a.f + 1.5, 0)
   }
 
   step(dt: number) {
@@ -198,7 +233,7 @@ export class Game {
     this.time += dt
     // Engstellen: auf dem Steg und in der Gabelung rückt die Armee zusammen
     this.tight = 9; let fork: Thing | null = null
-    for (const t of this.things) { const d = t.f - this.dist; if (t.type === 'pit' && t.amp > 8 && d < 5 && d + t.amp > -this.rz) this.tight = Math.min(this.tight, Math.abs(t.x) - t.w / 2 - .75); else if (t.type === 'fork' && d < 6 && d + t.amp > -this.rz * .5) { this.tight = Math.min(this.tight, t.sp === 3 ? 1.35 : 1.95); if (d < 1.5) fork = t } }
+    for (const t of this.things) { const d = t.f - this.dist; if (t.type === 'pit' && t.amp > 8 && d < 5 && d + t.amp > -this.rb) this.tight = Math.min(this.tight, Math.abs(t.x) - t.w / 2 - .75); else if (t.type === 'fork' && d < 6 && d + t.amp > -this.rb * .7) { this.tight = Math.min(this.tight, t.sp === 3 ? 1.35 : 1.95); if (d < 1.5) fork = t } }
     if (this.hold) this.tight = 1.45
     const lim = this.limit; this.targetX = clamp(this.targetX, -lim, lim)
     if (fork?.sp === 3) { if (!this.wayN) this.wayN = laneOf(this.x) + 2; const w = this.wayN - 2, m = Math.min(this.rx, 1.35); this.targetX = w ? w * clamp(this.targetX * w, 2.05 + m, lim) : clamp(this.targetX, m - 1.45, 1.45 - m) } else if (fork) { if (!this.side) this.side = this.x < 0 ? -1 : 1; const m = Math.min(this.rx, 1.95) + .5; this.targetX = this.side < 0 ? Math.min(this.targetX, -m) : Math.max(this.targetX, m) } else this.side = this.wayN = 0
@@ -207,10 +242,10 @@ export class Game {
     let near = 0; this.close.length = 0
     for (const e of this.enemies) { const d = e.f - this.dist; if (e.up < 1 || (this.side && e.x * this.side < -.2) || (this.wayN && laneOf(e.x) !== this.wayN - 2)) continue; if (this.hold && laneOf(e.x) !== laneOf(this.x)) continue; if (d < CFG.run.hordeRange) near++; if (d < CFG.melee.reach && d > -2 && e.hp > 0) this.close.push(e) }
     if (this.elite && (this.elite.hp <= 0 || this.elite.id < 0)) this.elite = null
-    let stop = !!this.hold; for (const t of this.things) if (t.type === 'wall' && t.hp > 0 && t.f - this.dist < 9.5) { stop = true; if ((t.ph -= dt) <= 0) { t.ph = t.sp; this.shell(this.x); if (t.hp < t.max * .5) this.shell(this.x + (this.x > 0 ? -3 : 3)) } }
+    let stop = !!this.hold; for (const t of this.things) if (t.type === 'wall' && t.hp > 0 && t.f - this.dist < 9.5) { stop = true; if ((t.ph -= dt) <= 0) { t.ph = t.sp; this.shell(this.mx); if (t.hp < t.max * .5) this.shell(this.mx + (this.x > 0 ? -3 : 3)) } }
     const calm = this.phase === 'run' && !this.elite && !stop && near <= CFG.run.hordeTrigger; if (calm) this.flow = Math.min(1, this.flow + dt / CFG.flow.rise * (1 + this.rune('donner')))
-    if (this.phase === 'run' && this.flow > CFG.flow.ram && this.count >= 8 && !this.elite) { for (const e of this.close) if (e.f - this.dist - this.rz < 1.5 && Math.abs(e.x - this.x) < this.rx + .6) { this.ram(); break } }
-    const want = stop && this.phase === 'run' ? 0 : this.phase === 'boss' ? 0 : this.phase === 'win' ? (this.boss && this.boss.t < 1.5 ? 0 : 13) : this.elite ? CFG.guard.stop : near > CFG.run.hordeTrigger ? CFG.run.hordeSpeed : CFG.run.speed * (1 + CFG.flow.speed * this.flow)
+    if (this.phase === 'run' && this.flow > CFG.flow.ram && this.count >= 8 && !this.elite) { for (const e of this.close) if (e.f - this.dist - this.rz < 1.5 && Math.abs(e.x - this.mx) < this.rx + .6) { this.ram(); break } }
+    const want = stop && this.phase === 'run' ? 0 : this.phase === 'boss' ? 0 : this.phase === 'win' ? (this.boss && this.boss.t < 1.5 ? 0 : this.level.tor ? 13 : clamp((this.zielF + 7 - this.dist) * 1.6, 0, 8.5)) : this.elite ? CFG.guard.stop : near > CFG.run.hordeTrigger ? CFG.run.hordeSpeed : CFG.run.speed * (1 + CFG.flow.speed * this.flow)
     this.speed += (want - this.speed) * (1 - Math.exp(-(stop ? 9 : 4) * dt))
     this.dist += this.speed * dt; if (this.phase === 'win') { if (this.gate >= 0) this.gate += dt; else if (this.dist + this.rz * .6 + 3.6 > this.gateF) { this.gate = 0; this.emit('gateRam', 0, this.gateF, 0) } this.targetX = 0; this.x += -this.x * (1 - Math.exp(-3 * dt)) }
     if (this.chase && this.phase === 'run') { this.hunt(this.chase, dt); if (this.phase as string === 'lose') return }
@@ -218,9 +253,9 @@ export class Game {
       this.spawnAhead()
       for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i].at <= this.dist) this.begin(this.later.splice(i, 1)[0])
       if (this.hold) this.stepHold(this.hold, dt)
-      if (this.siege) { const s = this.siege; if (this.dist > s.to) this.siege = null; else if ((s.cd -= dt) <= 0) { s.cd = s.every; this.shell(this.x + (this.rnd() - .5) * .8); if (this.rnd() < .55) this.shell(this.rnd() * 8.4 - 4.2) } }
+      if (this.siege) { const s = this.siege; if (this.dist > s.to) this.siege = null; else if ((s.cd -= dt) <= 0) { s.cd = s.every; this.shell(this.mx + (this.rnd() - .5) * .8); if (this.rnd() < .55) this.shell(this.rnd() * 8.4 - 4.2) } }
       if (this.prey) this.stepPrey(this.prey, dt)
-      if (this.dist >= this.level.bossAt) this.startBoss()
+      if (this.dist >= this.level.bossAt) { if (this.level.end.kind === 'ziel') { this.phase = 'win'; this.chase = this.siege = this.hold = this.elite = null; this.later.length = this.zones.length = 0; for (const e of this.enemies) e.hp = 0; this.emit('win', 0, this.dist, this.count) } else this.startBoss() }
     }
     this.buildGrid()
     this.formation(dt); if (this.ally) this.stepAlly(dt)
@@ -231,7 +266,7 @@ export class Game {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i]; p.t += dt; if (p.t < CFG.pickup.hover + CFG.pickup.fly) continue
       this.pickups.splice(i, 1); const r = p.reward; this.emit('arrive', this.x, this.dist, 0, r)
-      if ('troops' in r) this.gain(r.troops); else if ('ally' in r) { this.ally = { x: this.x > 0 ? -3.4 : 3.4, f: this.dist + 9, cd: 1, swing: 9, t: 0 }; this.emit('ally', this.ally.x, this.ally.f, 0) } else this.upgrade(r.weapon)
+      if ('troops' in r) this.gain(r.troops); else if ('ally' in r) { if (!this.ally) this.riese(this.x > 0 ? -3.4 : 3.4, this.dist + 9) } else this.upgrade(r.weapon)
     }
     this.moveZones(dt); if (this.phase as string === 'lose') return
     if (this.boss) this.stepBoss(this.boss, dt)
@@ -239,20 +274,22 @@ export class Game {
 
   private stepPrey(b: Boss, dt: number) {
     b.t += dt; b.age += dt; b.flash = Math.max(0, b.flash - dt * 5); b.f += (this.dist + 17 - b.f) * (1 - Math.exp(-3 * dt)); b.x += (Math.sin(b.age * .8) * 2.6 - b.x) * dt * 2
-    if (b.t > 2.3) { b.t = 0; b.step++; this.shell(this.x); if (b.step % 3 === 0) { this.shell(this.x - 3); this.shell(this.x + 3) } }
+    if (b.t > 2.3) { b.t = 0; b.step++; this.shell(this.mx); if (b.step % 3 === 0) { this.shell(this.mx - 3); this.shell(this.mx + 3) } }
     if (b.hp <= 0 || this.dist > this.preyTo) { this.preyHit = 1 - Math.max(0, b.hp) / b.max; this.prey = null; this.emit('fleeOut', b.x, b.f, this.preyHit); if (b.hp <= 0) this.pickups.push({ x: b.x, f: b.f, reward: { weapon: 1 }, t: 0 }) }
   }
   /** Verfolger: ist langsamer als die Armee im Lauf, holt aber auf, sobald eine Horde sie bremst */
   private hunt(h: NonNullable<Game['chase']>, dt: number) {
-    h.f = Math.max(h.f + h.sp * dt, this.dist - CFG.chase.lead); const rear = this.dist - this.rz * .85
+    h.f = Math.max(h.f + h.sp * dt, this.dist - CFG.chase.lead); const rear = this.dist - this.rb * .85
     if (this.dist > h.to) { this.chase = null; this.emit('chaseEnd', this.x, h.f, 0); return }
     if (h.f < rear) { h.bite = 0; return }
     h.f = rear; if ((h.bite -= dt) > 0) return
     h.bite = .2; this.cause = 'chase'; this.emit('chaseBite', this.x, h.f, 0); this.lose(Math.max(1, this.count * CFG.chase.eat * .2 * this.rough), this.x, h.f - 2); this.cause = 'foe'
   }
   private formation(dt: number) {
-    if (this.phase === 'win') { this.rxGoal = Math.min(this.rxGoal, 1.6); this.rzGoal = Math.min(5.5, this.units.length * .16 + 1) }
-    const ks = 1 - Math.exp(-7 * dt); this.rx += (Math.min(this.rxGoal, this.tight) - this.rx) * ks; this.rz += (this.rzGoal - this.rz) * ks
+    if (this.phase === 'win') { this.rxGoal = Math.min(this.rxGoal, 1.6); this.rzGoal = Math.min(5.5, this.units.length * .16 + 1); this.rbGoal = Math.min(9, this.units.length * .05 + this.rzGoal * .6) }
+    const ks = 1 - Math.exp(-7 * dt); this.rx += (this.breite(this.x) - this.rx) * ks; this.rz += (this.rzGoal - this.rz) * ks; this.rb += (this.rbGoal - this.rb) * ks; this.masse += (this.big - this.masse) * ks * .3
+    const S = this.spur; if (this.spurAt > this.dist) this.spurAt = this.dist; while (this.spurAt <= this.dist) { S.push(this.mx); this.spurAt += .25 } if (S.length > 90) S.splice(0, 40)
+    this.zug += ((this.phase === 'run' && this.speed > 3 ? 1 : 0) - this.zug) * (1 - Math.exp(-5 * dt))
     if ((this.slotT -= dt) <= 0) this.slots()
     const fight = this.phase === 'run' || this.phase === 'boss', kf = 1 - Math.exp(-8 * dt)
     for (let i = this.units.length - 1; i >= 0; i--) {
@@ -260,7 +297,8 @@ export class Game {
       if (!(fight && u.pop > 0 && TROOPS[u.kind].melee && this.melee(u, i, dt))) {
         if (this.units[i] !== u) continue // gerade gefallen
         if (u.out) { u.out = false; this.free(u) }
-        u.x += (this.x + u.sx * this.rx - u.x) * (1 - Math.exp(-(20 - r * 7) * dt)); u.f += (u.sf * this.rz - u.f) * kf
+        const mx = u.f < -1 && this.zug > .01 ? this.mx + (this.spurX(-u.f - 1) - this.mx) * this.zug : this.mx
+        u.x += (mx + u.sx * this.rx - u.x) * (1 - Math.exp(-(20 - r * 7) * dt)); u.f += (this.tief(u.sf) - u.f) * kf
         const m = this.hpMax[u.kind]; if (u.hp < m) u.hp = Math.min(m, u.hp + CFG.melee.regen * dt)
       }
       if (u.pop < 1) { const was = u.pop; u.pop = Math.min(1, u.pop + dt * 4); if (was <= 0 && u.pop > 0) this.emit('spawn', u.x, this.dist + u.f, 0) }
@@ -315,7 +353,7 @@ export class Game {
       let shots = 0
       for (let i = this.rank; i < n; i += ranks) {
         const u = this.units[i], T = TROOPS[u.kind]; if (u.pop <= 0 || (T.melee && (u.out || !ahead)) || (u.kind === 'mage' && (u.turn ^= 1) === 0)) continue
-        u.cd = .001 + (this.rz - u.f) / (2 * this.rz + .1) * .07 + this.rnd() * .035; shots++
+        u.cd = .001 + (this.rz - u.f) / (this.rz + this.rb + .1) * (.07 + .08 * this.masse) + this.rnd() * .035; shots++
       }
       if (shots) this.emit('volley', this.x, this.dist, shots)
     }
@@ -332,7 +370,7 @@ export class Game {
         a.pierce = w.pierce + (u.kind === 'bow' && this.perk('bow', 0) ? 1 : 0); a.splash = T.splash * (u.kind === 'mage' && this.perk('mage', 0) ? 1.3 : 1); if (a.splash) a.pierce = 0
         a.left = (T.melee ? CFG.melee.bladeRange : A.range) - u.f; a.w = this.weapon; a.last = null
         // Im Bosskampf leicht auf den Boss einschwenken, damit Ausweichen nicht den ganzen Schaden kostet
-        if (b && b.kind !== 'horde' && b.mode !== 'dead') a.vx = clamp((b.x + (u.x - this.x) * .5 - u.x) / Math.max(4, b.f - a.f), -.34, .34) * a.sp
+        if (b && b.kind !== 'horde' && b.mode !== 'dead') a.vx = clamp((b.x + (u.x - this.mx) * .5 - u.x) / Math.max(4, b.f - a.f), -.34, .34) * a.sp
         this.arrows.push(a)
       }
     }
@@ -434,10 +472,10 @@ export class Game {
           e.push *= Math.exp(-9 * dt); e.f += (e.push - sp) * dt
           if (e.kind === 'guard') {
             if (!this.elite && df < 21) { this.elite = e; this.emit('guardIn', e.x, e.f, 0, e) }
-            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.x, f: this.dist, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 0, e) }
+            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 0, e) }
           }
-          if (df < (e.kind === 'runner' ? 24 : 16) && e.kind !== 'shaman') e.x += clamp(this.x - e.x, -1, 1) * (e.kind === 'runner' ? 2.6 : 1.5) * dt
-          if (e.kind === 'shaman' && df < CFG.hex.range && df > 3 && (e.cast -= dt) <= 0) { e.cast = CFG.hex.every; this.zones.push({ kind: 'hex', x: this.x, f: this.dist, r: CFG.hex.radius, x0: 0, x1: 0, t: 0, dur: CFG.hex.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 1, e) }
+          if (df < (e.kind === 'runner' ? 24 : 16) && e.kind !== 'shaman') e.x += clamp(this.mx - e.x, -1, 1) * (e.kind === 'runner' ? 2.6 : 1.5) * dt
+          if (e.kind === 'shaman' && df < CFG.hex.range && df > 3 && (e.cast -= dt) <= 0) { e.cast = CFG.hex.every; this.zones.push({ kind: 'hex', x: this.mx, f: this.dist, r: CFG.hex.radius, x0: 0, x1: 0, t: 0, dur: CFG.hex.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 1, e) }
           // Gegenseitiges Wegdrücken, damit die Horde nicht verklumpt
           const g = this.cell(e.x, e.f)
           if (g >= 0) { let k = 0; for (let o = this.grid[g]; o && k < 6; o = o.next, k++) if (o !== e) { const dx = e.x - o.x; if (Math.abs(dx) < .6) e.x += (dx >= 0 ? 1 : -1) * dt * 1.6 } }
@@ -447,7 +485,7 @@ export class Game {
           if (this.hold) { const l = laneOf(e.x); e.x = l ? l * Math.max(2.3, l * e.x) : clamp(e.x, -1.2, 1.2) }
         }
         if (this.hold && df < 1 && laneOf(e.x) !== laneOf(this.x) && e.kind !== 'guard') { this.cause = 'breach'; this.emit('breach', e.x, e.f, 0); this.lose(c.dmg * CFG.hold.breach * this.rough, this.x, this.dist); this.cause = 'foe'; e.hp = 0; if (this.count <= 0) return; continue }
-        const px = (e.x - this.x) / (this.rx + c.radius), pf = (e.f - this.dist) / (this.rz + c.radius)
+        const px = (e.x - this.mx) / (this.rx + c.radius), pf = (e.f - this.dist) / ((e.f > this.dist ? this.rz : this.rb) + c.radius)
         if (e.kind === 'guard' && this.phase !== 'win' && px * px + pf * pf < 1) { // Wächter bricht in die Armee ein
           this.cause = 'guard'; this.emit('guardHit', e.x, e.f, 0); this.lose(Math.max(6, this.count * CFG.guard.smash * this.rough), e.x, e.f); this.cause = 'foe'; e.f += CFG.guard.back; e.cast = Math.max(e.cast, .8); if (this.count <= 0) return; continue
         }
@@ -479,27 +517,27 @@ export class Game {
       let gone = t.f + (t.type === 'pit' || t.type === 'fork' ? t.amp : 0) < this.dist - 9 || ((t.type === 'barrel' || t.type === 'fence' || t.type === 'wall') && t.hp <= 0)
       if (!gone && this.phase !== 'win') switch (t.type) {
         case 'barrel':
-          if (t.f < this.dist + this.rz * .8 && t.f > this.dist - this.rz && Math.abs(t.x - this.x) < this.rx + .6) {
+          if (t.f < this.dist + this.rz * .8 && t.f > this.dist - this.rz * .8 && Math.abs(t.x - this.mx) < this.rx + .6) {
             if (t.bomb) { this.explode(t); this.cause = 'bomb'; this.lose(Math.max(CFG.bomb.crashMin, Math.ceil(this.count * CFG.bomb.crashShare)), t.x, t.f, true); this.cause = 'foe'; gone = true; break }
             this.emit('crash', t.x, t.f, 0, t); this.cause = 'barrel'
             this.lose(Math.min(Math.ceil(t.hp / this.level.power * CFG.barrel.crashPerHp), Math.ceil(this.count * CFG.barrel.crashMaxShare)), t.x, t.f, true); this.cause = 'foe'; gone = true
           } break
         case 'fence':
-          if (t.f < this.dist + this.rz * .9 && Math.abs(t.x - this.x) < this.rx * .8 + t.w / 2) { this.emit('crash', t.x, t.f, 1, t); this.emit('fenceBreak', t.x, t.f, t.w); this.cause = 'fence'; this.lose(Math.min(Math.ceil(t.hp / this.level.power * CFG.fence.perHp) + 2, Math.ceil(this.count * CFG.fence.share)), this.x, t.f, true); this.cause = 'foe'; gone = true } break
+          if (t.f < this.dist + this.rz * .9 && Math.abs(t.x - this.mx) < this.rx * .8 + t.w / 2) { this.emit('crash', t.x, t.f, 1, t); this.emit('fenceBreak', t.x, t.f, t.w); this.cause = 'fence'; this.lose(Math.min(Math.ceil(t.hp / this.level.power * CFG.fence.perHp) + 2, Math.ceil(this.count * CFG.fence.share)), this.x, t.f, true); this.cause = 'foe'; gone = true } break
         case 'log': {
-          if (d < CFG.log.wake + 10) t.roll = t.amp; if (Math.abs(d) > this.rz + 2) break
+          if (d < CFG.log.wake + 10) t.roll = t.amp; this.knapp(t, t.w / 2); if (d > this.rz + 2 || d < -this.rb - 2) break
           for (const e of this.enemies) if (e.kind !== 'guard' && e.up === 1 && Math.abs(e.x - t.x) < t.w / 2 && Math.abs(e.f - t.f) < .8) e.hp = 0
           if (this.mow(t, CFG.log.share, u => Math.abs(u.x - t.x) < t.w / 2 + .15 && Math.abs(u.f - d) < CFG.log.thick)) this.emit('log', clamp(this.x, t.x - t.w / 2, t.x + t.w / 2), t.f, 0); break }
-        case 'pit': if (d < this.rz && d + t.amp > -this.rz && this.mow(t, t.amp > 8 ? CFG.pit.long : CFG.pit.share, u => Math.abs(u.x - t.x) < t.w / 2 - .12 && u.f > d + .2 && u.f < d + t.amp - .2)) this.emit('fallIn', clamp(this.x, t.x - t.w / 2, t.x + t.w / 2), this.dist, 0); break
+        case 'pit': if (t.amp <= 8) this.knapp(t, t.w / 2, t.amp); if (d < this.rz && d + t.amp > -this.rb && this.mow(t, t.amp > 8 ? CFG.pit.long : CFG.pit.share, u => Math.abs(u.x - t.x) < t.w / 2 - .12 && u.f > d + .2 && u.f < d + t.amp - .2)) this.emit('fallIn', clamp(this.x, t.x - t.w / 2, t.x + t.w / 2), this.dist, 0); break
         case 'sign': if (t.cap > 0 && d < 0) { this.chase = { f: this.dist - CFG.chase.lead, to: t.f + t.cap, sp: t.sp, bite: 0 }; t.cap = -1; this.emit('chase', 0, this.dist, 0) } break
         case 'saw': {
-          t.x = clamp(t.cx + Math.sin(this.time * t.sp + t.ph) * t.amp, -4.3, 4.3); if (Math.abs(d) > this.rz + 2) break
+          t.x = clamp(t.cx + Math.sin(this.time * t.sp + t.ph) * t.amp, -4.3, 4.3); this.knapp(t, CFG.saw.radius); if (d > this.rz + 2 || d < -this.rb - 2) break
           if (this.mow(t, CFG.saw.share, u => Math.hypot(u.x - t.x, u.f - d) < CFG.saw.radius)) this.emit('saw', t.x, t.f, 0); break }
         case 'rock': {
-          if (d < CFG.rock.wake + 10) t.roll = t.amp; if (Math.abs(d) > this.rz + 2) break
+          if (d < CFG.rock.wake + 10) t.roll = t.amp; this.knapp(t, CFG.rock.radius); if (d > this.rz + 2 || d < -this.rb - 2) break
           for (const e of this.enemies) if (Math.hypot(e.x - t.x, e.f - t.f) < CFG.rock.radius) e.hp = 0
           if (this.mow(t, CFG.rock.share, u => Math.hypot(u.x - t.x, u.f - d) < CFG.rock.radius)) this.emit('rock', t.x, t.f, 0); break }
-        case 'fire': if (Math.abs(d) < this.rz + 1 && fireOn(t, this.time) && this.mow(t, CFG.fire.share, u => Math.abs(u.x - t.x) < t.w / 2 && Math.abs(u.f - d) < CFG.fire.len / 2)) this.emit('burn', this.x, t.f, 0); break
+        case 'fire': if (d < this.rz + 1 && d > -this.rb - 1 && fireOn(t, this.time) && this.mow(t, CFG.fire.share, u => Math.abs(u.x - t.x) < t.w / 2 && Math.abs(u.f - d) < CFG.fire.len / 2)) this.emit('burn', this.x, t.f, 0); break
         case 'gates': {
           if (t.amp) { const o = Math.sin(this.time * 1.5 + t.id) * t.amp, s = o - t.x; t.x = o; for (const p of t.panels) { p.x0 += s; p.x1 += s } }
           if (this.spent.has(t.id) || t.f > this.dist + this.rz * .5) break
@@ -535,7 +573,7 @@ export class Game {
   private inZone(z: Zone) {
     let n = 0
     // Nahkämpfer zählen an ihrem Platz in der Formation mit: auch wer vorne kämpft, muss ausweichen
-    for (const u of this.units) { const ux = u.out ? this.x + u.sx * this.rx : u.x, uf = u.out ? u.sf * this.rz : u.f; if ((z.kind === 'shot' ? Math.hypot(ux - z.x, (uf + this.dist - z.f) * .8) < z.r : z.kind === 'slam' ? Math.abs(ux - z.x) < z.r && Math.abs(uf) < 3.6 : z.kind === 'hex' ? Math.hypot(ux - z.x, uf * .62) < z.r : ux > z.x0 && ux < z.x1)) n++ }
+    for (const u of this.units) { const ux = u.out ? this.mx + u.sx * this.rx : u.x, uf = u.out ? this.tief(u.sf) : u.f; if ((z.kind === 'shot' ? Math.hypot(ux - z.x, (uf + this.dist - z.f) * .8) < z.r : z.kind === 'slam' ? Math.abs(ux - z.x) < z.r && Math.abs(uf) < 3.6 : z.kind === 'hex' ? Math.hypot(ux - z.x, uf * .62) < z.r : ux > z.x0 && ux < z.x1)) n++ }
     return n
   }
   private moveZones(dt: number) {
@@ -551,7 +589,7 @@ export class Game {
       this.emit(z.kind, z.x, z.f, perfect ? -1 : inside)
       this.cause = z.kind === 'shot' ? 'shot' : z.kind === 'hex' ? 'hex' : z.owner ? 'guard' : 'boss'
       if (inside) this.lose(Math.ceil(this.count * inside / this.units.length * Math.min(.95, this.rough * (z.kind === 'hex' ? CFG.hex.share : z.kind === 'shot' ? CFG.siege.share : C[z.kind].share))), z.x, z.f)
-      else if (perfect) { this.perfects++; this.fury = CFG.perfect.fury * (1 + this.rune('rausch')); this.emit('perfect', this.x, this.dist, 0) }
+      else if (perfect) this.perfekt(); if (inside) this.serie = 0
       this.cause = 'foe'
       if (this.count <= 0) return
     }
@@ -560,9 +598,9 @@ export class Game {
   // ── Finale ──
   private startBoss() {
     this.phase = 'boss'; this.chase = null; this.siege = this.hold = this.prey = null; this.later.length = 0; this.flow = 0; this.shape(); const C = CFG.boss, E = this.level.end, fort = E.kind === 'fort'
-    let power = 0; for (const u of this.units) { const T = TROOPS[u.kind]; power += this.dmg[u.kind] * T.rate * (T.melee ? CFG.melee.bossDmg : 1) } power *= CFG.weapons[this.weapon].dmg * this.count / Math.max(1, this.units.length)
+    const power = this.kraft()
     let hp = Math.round(Math.min(E.hp, power * (this.level.hart ? 60 : C.maxSeconds))); if (this.preyHit) hp = Math.round(hp * (1 - .4 * this.preyHit)); if (this.cart) { hp = Math.round(hp * .5); this.emit('cartHome', 0, this.dist + 12, 0); this.cart = null }; if (E.kind === 'horde') { hp = 0; for (const w of E.waves) for (const g of w) hp += g.n }
-    this.boss = { kind: E.kind, name: C.names[E.kind], x: 0, f: this.dist + C.distance + (fort ? 24 : 16), hp, max: hp, t: 0, step: 0, mode: 'intro', supply: 4, flash: 0, rage: false, combo: false, armor: 0, age: 0, lunge: 0, waves: E.waves, next: 0 }
+    this.boss = { kind: E.kind, name: E.name ?? C.names[E.kind], x: 0, f: this.dist + C.distance + (fort ? 24 : 16), hp, max: hp, t: 0, step: 0, mode: 'intro', supply: 4, flash: 0, rage: false, combo: false, armor: 0, age: 0, lunge: 0, waves: E.waves, next: 0 }
     this.emit('bossIn', 0, this.boss.f, 0)
   }
   private die(b: Boss) {
@@ -588,19 +626,22 @@ export class Game {
       b.supply = C.supplyEvery
       const t = this.thing('barrel', b.f + 3, this.rnd() < .5 ? -3.7 : 3.7); t.hp = t.max = this.soft(Math.max(12, this.count * C.supplyHp * this.level.power)); t.reward = { troops: C.supplyTroops }; t.amp = t.roll = 3.6
     }
-    const order = C.order[b.kind]
-    if (b.mode === 'idle' && b.t > (b.combo ? C.comboPause : (b.rage ? C.pauseRage : C.pause) * Math.max(.5, 1.05 - .05 * this.level.n))) {
+    const order = this.level.end.order ?? C.order[b.kind]
+    if (b.mode === 'idle' && b.t > (b.combo ? C.comboPause : (b.rage ? C.pauseRage : C.pause) * Math.max(.5, 1.05 - .05 * this.level.grad))) {
       const again = b.combo; b.combo = false
-      const a = again ? 'slam' : order[b.step++ % order.length], w = (b.rage ? C.rageWarn : 1) * Math.max(.78, 1.04 - .02 * this.level.n); b.mode = a; b.t = 0
+      const a = again ? 'slam' : order[b.step++ % order.length], w = (b.rage ? C.rageWarn : 1) * Math.max(.78, 1.04 - .02 * this.level.grad); b.mode = a; b.t = 0
       if (a === 'slam' && b.rage && !again && b.kind !== 'king') b.combo = true
-      if (a === 'adds') { const adds = C.adds + this.level.n * 2; for (let i = 0; i < adds; i++) this.spawnEnemy(b.kind === 'king' && i % 5 === 2 && this.level.n > 3 ? 'shield' : 'grunt', -4.4 + 8.8 * (i % 20) / 19, b.f - 1 + this.rnd() * 2 + Math.floor(i / 20) * 1.2, true); this.emit('roar', b.x, b.f, 0) }
-      else if (a === 'wave') { const s = this.rnd() < .5 ? -1 : 1; this.pack('grunt', C.wave + this.level.n, 2 * s, 5, b.f + .5, true); if (this.level.n > 5) this.pack('runner', 8, -3 * s, 2.6, b.f + 2, true); this.emit('wave', 0, b.f, 0) }
-      else if (a === 'elite') { if (this.level.n > 5 && b.step % 12 > 6) this.pack('shaman', 2, 0, 6, b.f - 2, true); else this.pack('brute', b.rage ? 2 : 1, 0, 4, b.f + .5, true); this.emit('wave', 0, b.f, 0) }
+      if (a === 'adds') { const adds = Math.round(C.adds + this.level.grad * 2); for (let i = 0; i < adds; i++) this.spawnEnemy(b.kind === 'king' && i % 5 === 2 && this.level.grad > 3 ? 'shield' : 'grunt', -4.4 + 8.8 * (i % 20) / 19, b.f - 1 + this.rnd() * 2 + Math.floor(i / 20) * 1.2, true); this.emit('roar', b.x, b.f, 0) }
+      else if (a === 'wave') { const s = this.rnd() < .5 ? -1 : 1; this.pack('grunt', Math.round(C.wave + this.level.grad), 2 * s, 5, b.f + .5, true); if (this.level.grad > 5) this.pack('runner', 8, -3 * s, 2.6, b.f + 2, true); this.emit('wave', 0, b.f, 0) }
+      else if (a === 'elite') { if (this.level.grad > 5 && b.step % 12 > 6) this.pack('shaman', 2, 0, 6, b.f - 2, true); else this.pack('brute', b.rage ? 2 : 1, 0, 4, b.f + .5, true); this.emit('wave', 0, b.f, 0) }
+      else if (a === 'staemme') { const s = this.rnd() < .5 ? -1 : 1; for (let i = 0; i < (b.rage ? 3 : 2); i++) { const t = this.thing('log', this.dist + 30 + i * 13, (i % 2 ? 2.6 : -2.6) * s); t.w = 5; t.amp = 6; this.emit('wave', 0, b.f, 0) } }
+      else if (a === 'tote') { this.pack('grunt', this.mehr(C.wave + this.level.grad * 2 | 0), 0, 8, this.dist + 5, true, true); if (b.rage) this.pack('runner', 10, this.rnd() < .5 ? -3 : 3, 3, this.dist + 8, true, true); this.emit('roar', b.x, b.f, 0) }
+      else if (a === 'hexer') { this.pack('shaman', b.rage ? 2 : 1, 0, 7, b.f - 4, true); this.emit('roar', b.x, b.f, 0) }
       else if (a === 'bombs') for (let i = 0; i < 3; i++) { const t = this.thing('barrel', b.f + 1 + i * 2.4, [-3, 0, 3][(i + b.step) % 3]); t.hp = t.max = this.soft(Math.max(6, this.count * .5 * this.level.power)); t.bomb = true; t.amp = t.roll = 3.4 }
       else {
         const left = this.x < 0, z = { f: this.dist, x0: 0, x1: 0, t: 0, lastIn: -9, owner: 0, r: C.slam.radius }, L = C.lane.width
-        this.zones.push(a === 'slam' ? { ...z, kind: 'slam', x: this.x, dur: C.slam.warn * w }
-          : a === 'lane' ? { ...z, kind: 'lane', x: this.x, x0: this.x - L, x1: this.x + L, dur: C.lane.warn * w }
+        this.zones.push(a === 'slam' ? { ...z, kind: 'slam', x: this.mx, dur: C.slam.warn * w }
+          : a === 'lane' ? { ...z, kind: 'lane', x: this.mx, x0: this.mx - L, x1: this.mx + L, dur: C.lane.warn * w }
           : { ...z, kind: 'half', x: left ? -2.6 : 2.6, x0: left ? -5.2 : 0, x1: left ? 0 : 5.2, dur: C.half.warn * w })
         this.emit('warn', this.x, this.dist, 0)
       }
@@ -616,6 +657,6 @@ export class Game {
       b.t = 0; for (const g of b.waves[b.next]) this.pack(g.kind, g.n, g.x, g.width, this.dist + 30 + (g.kind === 'shaman' ? -8 : 0), true)
       b.next++; this.emit('wave', 0, this.dist + 30, b.next)
     } else if (b.next >= b.waves.length && !this.enemies.length) this.die(b)
-    b.rage = b.next >= b.waves.length; const V = CFG.boss.volley; if ((this.volley -= 1 / 60) <= 0 && this.enemies.length > 3) { this.volley = b.rage ? V.rage : V.every; this.shell(this.x, V.warn); if (b.rage && this.level.n > 3) this.shell(this.x + (this.x > 0 ? -3.1 : 3.1), V.warn + .5) }
+    b.rage = b.next >= b.waves.length; const V = CFG.boss.volley; if ((this.volley -= 1 / 60) <= 0 && this.enemies.length > 3) { this.volley = b.rage ? V.rage : V.every; this.shell(this.mx, V.warn); if (b.rage && this.level.grad > 3) this.shell(this.mx + (this.x > 0 ? -3.1 : 3.1), V.warn + .5) }
   }
 }

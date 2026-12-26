@@ -107,9 +107,52 @@ def spearman():
     c = mesh_obj('cone', st, vertices=4, radius1=.2, radius2=0, depth=.8); c.parent = sp; c.location = (0, 0, 2.85); rd = mat('wimpel', 0xe0202c, .7); t = mesh_obj('cone', rd, vertices=4, radius1=.26, radius2=.05, depth=.34); t.parent = sp; t.location = (0, 0, 2.35)
     k = tube([(0, .9, .3), (0, 1.45, .1), (0, 1.3, -.45), (0, .75, -.8)], [.08, .17, .16, .03], rd); attach(k, arm, 'head'); return arm, a, o
 def giant():
-    o, a = load(find('Barbarian.glb')); arm = rig(o); hide(o, ['1H_Axe', '1H_Axe_Offhand', '2H_Axe', 'Mug', 'Barbarian_Round_Shield'])
-    paint(o, 'Barbarian_Cape', mat('umhang', 0x2aa6e0, .75, col2=0x1d6fb8, noise=.2)); recolor([x for x in o if x.type == 'MESH' and 'Cape' not in x.name], sat=.75, val=1.1); gear('axe_2handed.gltf', arm, 'handslot.r', scale=1.35)
-    ice = mat('eishorn', 0x8fe4ff, .15, .8)
+    """Eisgolem: Felsbrocken an den Knochen des Barbaren, dessen Körper unsichtbar bleibt"""
+    o, a = load(find('Barbarian.glb')); arm = rig(o); R = random.Random(5)
+    for x in o:
+        if x.type == 'MESH': x.hide_render = True
+    fels, dunkel = mat('gfels', 0x7d9cc4, .8, col2=0x3f5f92, noise=.5, noise_scale=1.6), mat('gdunkel', 0x2c4266, .85, col2=0x1d2d4a, noise=.4, noise_scale=2)
+    eis, schnee, glut = mat('geis', 0x7fe0ff, .12, .55, col2=0x3aa8e8, noise=.3, noise_scale=2), mat('gschnee', 0xf4fbff, .9, .12), mat('gglut', 0x7ff4ff, .4, 7)
+    def fel(m, bone, loc, sc, rot=(0, 0, 0), sub=2, amp=.13):
+        x = mesh_obj('ico_sphere', m, subdivisions=sub, radius=1)
+        for v in x.data.vertices: v.co *= 1 + R.uniform(-amp, amp)
+        for p in x.data.polygons: p.use_smooth = False
+        attach(x, arm, bone, loc, rot); x.scale = sc; b = x.modifiers.new('b', 'BEVEL'); b.width = .035; b.segments = 2; return x
+    def kristall(bone, loc, rot, l, r): x = mesh_obj('cone', eis, vertices=6, radius1=r, radius2=r * .12, depth=l); attach(x, arm, bone, loc, rot); return x
+    fel(dunkel, 'hips', (0, .05, 0), (.36, .24, .3)); fel(fels, 'spine', (0, .16, .02), (.42, .3, .34)); fel(fels, 'chest', (0, .16, -.02), (.66, .4, .46)); fel(schnee, 'chest', (0, .4, .02), (.36, .1, .2), amp=.08)
+    licht = mat('glicht', 0x35d6ff, .25, 5, col2=0x9ff4ff, noise=.4, noise_scale=3)
+    for x, y, z, l, r, w in ((0, .34, -.4, .8, .17, 0), (-.27, .24, -.38, .55, .12, 22), (.27, .24, -.38, .55, .12, -22), (0, .02, -.42, .45, .11, 0)): q = mesh_obj('cone', licht, vertices=6, radius1=r, radius2=r * .1, depth=l); attach(q, arm, 'chest', (x, y, z), (-90 - 40, 0, w))  # leuchtende Kristalle auf dem Rücken
+    fel(eis, 'chest', (0, .08, .4), (.2, .24, .1), sub=1)                                                                    # Herz aus Eis
+    fel(fels, 'head', (0, .16, .2), (.27, .25, .27)); fel(dunkel, 'head', (0, .27, .33), (.29, .07, .16), sub=1, amp=.06); fel(eis, 'head', (0, -.02, .4), (.17, .22, .12), (12, 0, 0), sub=1)  # Kopf, Braue, Eisbart
     for s in (-1, 1):
-        for (x, y, z, l) in [(.45, .42, 0, .75), (.62, .25, .1, .55), (.5, .3, -.25, .6)]: c = mesh_obj('cone', ice, vertices=5, radius1=.17, radius2=0, depth=l); attach(c, arm, 'chest', (s * x, y + l * .3, z), (-90, s * -28, 0))
+        e = mesh_obj('uv_sphere', glut, segments=10, ring_count=6, radius=.055); attach(e, arm, 'head', (s * .11, .19, .46))
+        kristall('head', (s * .24, .4, .08), (-90 + 25, 0, s * -30), .42, .09)
+        c = '.l' if s > 0 else '.r'
+        fel(fels, 'upperarm' + c, (0, .06, 0), (.36, .34, .38)); fel(schnee, 'chest', (s * .54, .44, .02), (.2, .08, .2), amp=.08); fel(licht, 'lowerarm' + c, (0, .24, -.24), (.13, .17, .08), sub=1)
+        for x, y, z, l, w in ((.5, .62, -.1, .62, 24), (.72, .5, .06, .46, 48), (.4, .55, -.32, .5, 12)): kristall('chest', (s * x, y, z), (-90 - 14, s * w, 0), l, .13)
+        fel(dunkel, 'lowerarm' + c, (0, .02, 0), (.2, .24, .2)); fel(fels, 'lowerarm' + c, (0, .24, 0), (.29, .3, .3)); fel(fels, 'hand' + c, (0, .1, 0), (.32, .27, .32)); kristall('lowerarm' + c, (0, .16, -.28), (-150, 0, 0), .4, .1)
+        fel(dunkel, 'upperleg' + c, (0, .08, 0), (.22, .22, .22)); fel(fels, 'lowerleg' + c, (0, .05, 0), (.25, .2, .27)); fel(fels, 'foot' + c, (0, .1, -.02), (.25, .24, .16))
     return arm, a, o
+
+def meister():
+    """Sägemeister: der Hüne mit einem Sägeblatt als Waffe und Lederschürze"""
+    arm, a, o = brute()
+    for x in list(bpy.data.objects):
+        if 'axe_2handed' in x.name: x.hide_render = True
+    st, led, rot = mat('saegestahl', 0xd6dcea, .25, metal=.8), mat('leder', 0x7a4526, .7, col2=0x5a2f1a, noise=.3), mat('tuch', 0xd8302c, .7); g = bpy.data.objects.new('blatt', None); bpy.context.scene.collection.objects.link(g); attach(g, arm, 'handslot.r', (0, .0, 0))
+    stiel = mesh_obj('cylinder', led, vertices=10, radius=.07, depth=1.7); stiel.parent = g; stiel.location = (0, .5, 0); stiel.rotation_euler = (math.pi / 2, 0, 0); d = mesh_obj('cylinder', st, vertices=36, radius=.72, depth=.08); d.parent = g; d.location = (0, 1.4, 0); d.rotation_euler = (0, math.pi / 2, 0)
+    for i in range(14): w = i / 14 * 6.283; z = mesh_obj('cone', st, vertices=4, radius1=.13, radius2=0, depth=.26); z.parent = g; z.location = (0, 1.4 + math.cos(w) * .78, math.sin(w) * .78); z.rotation_euler = (w - math.pi / 2 + math.pi, 0, 0) if False else (math.atan2(-math.cos(w), math.sin(w)), 0, 0)
+    n = mesh_obj('cylinder', rot, vertices=16, radius=.2, depth=.14); n.parent = g; n.location = (0, 1.4, 0); n.rotation_euler = (0, math.pi / 2, 0); t = mesh_obj('torus', rot, major_radius=.56, minor_radius=.11, major_segments=24, minor_segments=8); attach(t, arm, 'head', (0, .62, 0), (90, 0, 0)); return arm, a, o
+def graeber():
+    """Totengräber: der Hexer mit Laterne und Grabstein auf dem Rücken"""
+    arm, a, o = shaman(); st, moos, gl = mat('grabstein', 0x8a94a0, .85, col2=0x5c6672, noise=.5, noise_scale=2), mat('moos', 0x5c8a4a, .9), mat('ggl', 0x7dff9a, .4, 8)
+    b = mesh_obj('cube', st, size=1); attach(b, arm, 'chest', (0, .45, -.52), (8, 0, 0)); b.scale = (.95, 1.2, .24); r = mesh_obj('cylinder', st, vertices=24, radius=.475, depth=.24); attach(r, arm, 'chest', (0, 1.05, -.6), (8, 0, 0)); m = mesh_obj('uv_sphere', moos, segments=12, ring_count=8, radius=.3); attach(m, arm, 'chest', (.3, 1.36, -.62)); m.scale = (1, .35, .6)
+    for s in (-1, 1): e = mesh_obj('uv_sphere', gl, segments=10, ring_count=6, radius=.09); attach(e, arm, 'head', (s * .19, .4, .5))
+    return arm, a, o
+def kerker():
+    """Kerkermeister: Schildträger mit Ketten, Schlüsselring und Eisenkappe"""
+    arm, a, o = shieldman(); ei, go = mat('kette', 0x565066, .35, metal=.8, col2=0x8d86a0, noise=.1), mat('schluessel', 0xffc23a, .3, metal=.8)
+    k = mesh_obj('uv_sphere', ei, segments=20, ring_count=12, radius=.6); attach(k, arm, 'head', (0, .62, 0)); k.scale = (1, .62, 1)
+    for i in range(5): c = mesh_obj('cone', ei, vertices=6, radius1=.1, radius2=0, depth=.42); w = i / 5 * 6.283; attach(c, arm, 'head', (math.sin(w) * .42, 1.02, math.cos(w) * .42), (-90, 0, 0))
+    for i in range(12): w = -1 + i / 11 * 2; t = mesh_obj('torus', ei, major_radius=.11, minor_radius=.035, major_segments=12, minor_segments=6); attach(t, arm, 'chest', (w * .6, .28 - w * .5, .36 - abs(w) * .1), (0, 90 * (i % 2), 45))
+    r = mesh_obj('torus', go, major_radius=.2, minor_radius=.035, major_segments=20, minor_segments=6); attach(r, arm, 'hips', (.42, .05, .2), (0, 60, 0)); return arm, a, o

@@ -1,20 +1,19 @@
 // Level-Generator: setzt handgebaute Bausteine zu einem Level zusammen. Gleicher Startwert = gleiches Level.
-import { CFG, type EndKind, type EndDef, type EnemyKind, type Level, type LevelEvent, type MoodId, type PanelDef, type Wave } from './config.ts'
+import { CFG, type EndKind, type EndDef, type EnemyKind, type LevelEvent, type PanelDef, type Wave } from './config.ts'
 
-export interface Spec { n: number; name: string; mood: MoodId; end: EndKind; pool: string[]; must: string[]; size: number }
-export interface Ctx { place?: string; at: number; n: number; E: number; g: number; W: number; s: number; d: number; r: () => number; ev: LevelEvent[]; power: number }
+export interface Ctx { place?: string; wache?: string; at: number; n: number; E: number; g: number; W: number; s: number; d: number; r: () => number; ev: LevelEvent[]; power: number }
 type Tag = 'plus' | 'kampf' | 'falle' | 'mix'
 export const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 
 // ── Rechenhilfen: Zahlen richten sich nach der erwarteten Armee an dieser Stelle ──
 export const dps = (c: Ctx) => c.E * 1.35 * CFG.weapons[c.W].dmg * c.power
 export const hp = (c: Ctx, sec: number) => Math.max(8, Math.round(dps(c) * sec))
-export const foes = (c: Ctx, sec: number) => Math.max(c.E < 8 ? 2 : 4, Math.round(Math.min(280, dps(c) * sec * .5 / (2 * c.power) * c.d)))
+export const foes = (c: Ctx, sec: number) => Math.max(c.E < 8 ? 2 : 4, Math.round(Math.min(320, dps(c) * sec * .5 / (2 * c.power) * c.d)))
 export const add = (n: number): PanelDef => ({ op: 'add', n: Math.round(n) })
 export const pump = (c: Ctx, from: number, to: number, sec = 1.7): PanelDef => { from = Math.round(from); to = Math.max(from + 3, Math.round(to)); return { op: 'add', n: from, max: to, hits: +Math.max(1, dps(c) * sec / (to - from)).toFixed(1) } }
-const times = (c: Ctx): PanelDef => { const k = c.g / c.E; return { op: 'mul', n: k > .75 ? 2 : k > .4 ? 1.5 : k > .24 ? 1.3 : 1.2 } }
+const times = (c: Ctx): PanelDef => { const k = c.g / c.E; return { op: 'mul', n: k > .4 ? 2 : 1.5 } }
 export const pair = (c: Ctx, a: PanelDef, b: PanelDef, at = c.at, slide?: number) => { const [l, r] = c.s < 0 ? [a, b] : [b, a]; c.ev.push({ at, type: 'gates', panels: slide ? [{ def: l, x0: -3.1, x1: -.1 }, { def: r, x0: .1, x1: 3.1 }] : [{ def: l, x0: -4.7, x1: -.1 }, { def: r, x0: .1, x1: 4.7 }], slide }) }
-export const pack = (c: Ctx, at: number, kind: EnemyKind, n: number, x = 0, width = 9, rise = false) => c.ev.push({ at, type: 'pack', kind, n: Math.round(n), x, width, ...(rise ? { rise } : {}) })
+export const pack = (c: Ctx, at: number, kind: EnemyKind, n: number, x = 0, width = 9, rise = false) => c.ev.push({ at, type: 'pack', e: +c.E.toFixed(1), kind, n: Math.round(n), x, width, ...(rise ? { rise } : {}) })
 export const banner = (c: Ctx, at: number, x: number, total: number, count: number) => c.ev.push({ at, type: 'banners', x, n: Math.max(1, Math.round(total / count)), count, gap: 3.4 })
 const men = (c: Ctx, k: number) => ({ troops: Math.max(3, Math.round(c.g * k)) })
 export const barrel = (c: Ctx, at: number, x: number, sec: number, k: number) => c.ev.push({ at, type: 'barrel', x, hp: hp(c, sec), reward: men(c, k) })
@@ -64,43 +63,5 @@ export function ending(kind: EndKind, c: Ctx): EndDef {
     if (c.n > 5) w.push([{ kind: 'shaman', n: 2, x: 0, width: 7 }, { kind: 'runner', n: k(1.6), x: -2 * c.s, width: 5 }])
     w.push([{ kind: 'grunt', n: k(4.6), x: 0, width: 9 }])
   }
-  return { kind, waves: w, hp: Math.round(d * { horde: 0, fort: 17, king: 17 + Math.min(4, c.n * .4), grimm: 27 }[kind]) }
-}
-
-/** Ablauf: Gewinn und Kampf wechseln sich ab, die Spannung steigt, vor dem Finale gibt es noch einmal Truppen. */
-export function build(spec: Spec, seed: number, hard = 1): Level {
-  const r = rng(seed * 7919 + spec.n * 131), n = spec.n, target = Math.min(280, 185 + n * 5), power = n <= 10 ? 1 + .1 * (n - 1) + .09 * Math.max(0, n - 5) : 2.35 * 1.06 ** (n - 10)
-  const c: Ctx = { at: 32, n, E: 6, g: 5, W: 0, s: 1, d: .68 + Math.min(.9, n * .075), r, ev: [], power }, base = c.d * hard, used = new Set<string>(), names: string[] = []
-  const pick = (tags: Tag[]) => {
-    const ok = spec.pool.filter(k => !spec.must.includes(k) && tags.includes(CHUNKS[k].tag) && !(k === 'waffe' && c.W > 1)), fresh = ok.filter(k => !used.has(k)), l = fresh.length ? fresh : ok.filter(k => k !== names[names.length - 1]); return l[Math.floor(r() * l.length)] ?? 'wahl'
-  }
-  const plan: Tag[][] = [['plus'], ['kampf'], ['plus'], ['falle', 'mix'], ['plus'], ['kampf'], ['mix', 'falle'], ['plus'], ['mix', 'kampf'], ['falle', 'mix'], ['plus']].slice(0, spec.size - 1) as Tag[][]; plan.push(['plus'])
-  const signature = new Map(spec.must.map((k, i) => [i === 0 ? 3 : Math.min(plan.length - 2, 6 + (i - 1) * 2), k]))
-  plan.forEach((tags, i) => {
-    const key = i === 0 ? 'wahl' : signature.get(i) ?? pick(tags), k = (i + 1) / plan.length, goal = 6 + (target - 6) * k ** 1.3; used.add(key); names.push(key)
-    c.d = base * (.5 + .6 * k); c.s = r() < .5 ? -1 : 1; c.g = Math.max(4, goal - c.E); c.at += CHUNKS[key].run(c) + 5 + Math.max(0, 3 - n * .4)
-    if (CHUNKS[key].tag !== 'kampf') c.E = goal
-  })
-  c.W = Math.min(2, Math.max(1, c.W)); c.d = base * .85; const tough = Math.min(1.6, .8 + hard * .2); c.ev.sort((a, b) => a.at - b.at)
-  return { n, name: spec.name, mood: spec.mood, start: 5, bossAt: Math.round(c.at - 2), power: +power.toFixed(3), rough: +Math.min(2.2, (.8 + .05 * n) * (.6 + .4 * hard)).toFixed(2), par: Math.round(target * .7), end: (e => ({ ...e, hp: Math.round(e.hp * tough) }))(ending(spec.end, c)), chunks: names, events: c.ev.map(e => ({ ...e, at: +e.at.toFixed(1) })) }
-}
-
-// ── Welt 1 ── Jedes Level hat ein eigenes Thema (must) und führt etwas Neues ein
-const BASE = ['wahl', 'doppelt', 'waffe', 'zweifass', 'trupp', 'reihen', 'kette', 'spur']
-export const WORLD1: Spec[] = [
-  { n: 1, name: 'Der alte Damm', mood: 'gold', end: 'horde', size: 8, must: ['kette', 'spur'], pool: BASE },
-  { n: 2, name: 'Sägemühle', mood: 'morgen', end: 'fort', size: 9, must: ['saegen', 'saegetor'], pool: [...BASE, 'dreifass', 'brocken', 'fallentor', 'saegen', 'saegetor'] },
-  { n: 3, name: 'Steinschlag', mood: 'mittag', end: 'king', size: 9, must: ['felsen', 'schildwall'], pool: [...BASE, 'dreier', 'zickzack', 'brocken', 'schildwall', 'felsen', 'sperre', 'fallentor'] },
-  { n: 4, name: 'Läufer im Regen', mood: 'regen', end: 'horde', size: 10, must: ['felsfass', 'laeufer'], pool: ['wahl', 'doppelt', 'waffe', 'dreifass', 'schieber', 'zickzack', 'laeufer', 'reihen', 'brocken', 'saegespur', 'felsfass', 'hinterhalt', 'rollfass'] },
-  { n: 5, name: 'Dornenkönig', mood: 'abend', end: 'king', size: 10, must: ['engpass', 'hexer', 'schatz'], pool: ['doppelt', 'waffe', 'zweifass', 'dreier', 'schieber', 'hexer', 'schildwall', 'kette', 'saegen', 'engpass', 'schatz', 'riegel', 'fallentor'] },
-  { n: 6, name: 'Feuerroste', mood: 'glut', end: 'fort', size: 10, must: ['feuergasse', 'feuertor'], pool: ['wahl', 'doppelt', 'waffe', 'dreifass', 'zickzack', 'schieber', 'feuergasse', 'feuertor', 'rollfass', 'laeufer', 'brocken', 'riegel', 'spur'] },
-  { n: 7, name: 'Nebelmarsch', mood: 'nebel', end: 'horde', size: 11, must: ['hinterhalt', 'hexer', 'saegespur'], pool: ['wahl', 'doppelt', 'waffe', 'dreier', 'schieber', 'zickzack', 'hinterhalt', 'hexer', 'laeufer', 'schildwall', 'saegespur', 'felsen', 'engpass', 'fallentor'] },
-  { n: 8, name: 'Pulvernacht', mood: 'nacht', end: 'king', size: 11, must: ['rollfass', 'kette', 'feuergasse'], pool: ['wahl', 'waffe', 'zweifass', 'dreifass', 'schieber', 'rollfass', 'kette', 'laeufer', 'brocken', 'schatz', 'feuergasse', 'felsfass', 'sperre', 'saegetor'] },
-  { n: 9, name: 'Der Dornenwall', mood: 'regen', end: 'fort', size: 11, must: ['riegel', 'schildwall', 'engpass'], pool: ['doppelt', 'waffe', 'dreier', 'dreifass', 'schieber', 'riegel', 'schildwall', 'engpass', 'hexer', 'sperre', 'felsen', 'saegen', 'schatz', 'feuertor'] },
-  { n: 10, name: 'Wurzelgrimm', mood: 'abend', end: 'grimm', size: 11, must: ['saegespur', 'spur', 'felsfass'], pool: ['wahl', 'doppelt', 'waffe', 'dreier', 'schieber', 'zickzack', 'hexer', 'laeufer', 'schildwall', 'brocken', 'feuergasse', 'felsfass', 'saegespur', 'spur', 'schatz', 'rollfass'] },
-]
-/** Endlosmodus ab Level 11: alle Bausteine, jede Tiefe hat ein festes Level */
-export function endless(n: number): Level {
-  const r = rng(n * 977), moods: MoodId[] = ['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'], all = Object.keys(CHUNKS)
-  return build({ n, name: `Endlos ${n - 10}`, mood: moods[n % moods.length], end: n % 5 === 0 ? 'grimm' : (['horde', 'fort', 'king'] as EndKind[])[n % 3], size: 11, must: [all.filter(k => CHUNKS[k].tag === 'falle')[Math.floor(r() * 7)], all.filter(k => CHUNKS[k].tag === 'mix')[Math.floor(r() * 7)]], pool: all }, n * 31)
+  return { kind, waves: w, hp: Math.round(d * { ziel: 0, horde: 0, fort: 17, king: 17 + Math.min(4, c.n * .4), grimm: 27 }[kind]) }
 }

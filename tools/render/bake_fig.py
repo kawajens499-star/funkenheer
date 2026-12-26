@@ -1,8 +1,8 @@
 # python bake_fig.py JOB [test]   -> Einzelbilder OUT/fig/<name>_<nr>.png (Fußpunkt in der Bildmitte)
 import sys; sys.path.insert(0, '.')
 from figures import *
-JOBS = {'unit': (archer, 180, 52, 4.6), 'captain': (captain, 180, 66, 6), 'g0': (lambda: grunt(0), 0, 52, 5.2), 'g1': (lambda: grunt(1), 0, 52, 5.2), 'g2': (lambda: grunt(2), 0, 52, 5.2), 'brute': (brute, 0, 88, 6.4),
-  'sword': (swordsman, 180, 52, 5.8), 'knight': (knight, 180, 52, 5.2), 'mage': (mage, 180, 52, 5.2), 'shield': (shieldman, 0, 52, 5.2), 'runner': (runner, 0, 52, 5.2), 'shaman': (shaman, 0, 52, 5.6), 'king': (king, 0, 110, 7), 'spear': (spearman, 0, 52, 7.4), 'giant': (giant, 180, 88, 6.4)}
+JOBS = {'unit': (archer, 180, 78, 4.6), 'captain': (captain, 180, 99, 6), 'g0': (lambda: grunt(0), 0, 52, 5.2), 'g1': (lambda: grunt(1), 0, 52, 5.2), 'g2': (lambda: grunt(2), 0, 52, 5.2), 'brute': (brute, 0, 88, 6.4),
+  'sword': (swordsman, 180, 78, 5.8), 'knight': (knight, 180, 78, 5.2), 'mage': (mage, 180, 78, 5.2), 'shield': (shieldman, 0, 52, 5.2), 'runner': (runner, 0, 52, 5.2), 'shaman': (shaman, 0, 52, 5.6), 'king': (king, 0, 110, 7), 'spear': (spearman, 0, 52, 7.4), 'giant': (giant, 180, 130, 4.8), 'meister': (meister, 0, 96, 6.4), 'graeber': (graeber, 0, 96, 6.2), 'kerker': (kerker, 0, 96, 6)}
 def frames(job, a):
     R = lambda n, up=None, uf=0, act='Running_A': [(a[act], a[act].frame_range[1] * i / n, a[up] if up else None, uf) for i in range(n)]
     seq = lambda act, n, end=1.0, start=0: [(a[act], a[act].frame_range[1] * (start + (end - start) * i / (n - 1)), None, 0) for i in range(n)]
@@ -15,7 +15,10 @@ def frames(job, a):
     if job == 'runner': return {'run@50': R(8, None, 0, 'Running_B'), 'hit@50': seq('Dualwield_Melee_Attack_Chop', 6, .8, .1), 'die@50': seq('Death_A', 6)}
     if job == 'shaman': return {'run@50': R(6, None, 0, 'Walking_A'), 'hit@50': seq('Spellcast_Raise', 7, .9, 0), 'die@50': seq('Death_A', 6)}
     if job == 'spear': return {'run@50': R(8), 'hit@50': seq('1H_Melee_Attack_Stab', 6, .8, .1), 'die@50': seq('Death_A', 6)}
-    if job == 'giant': return {'run@57': R(8, None, 0, 'Running_B'), 'hit@57': seq('2H_Melee_Attack_Chop', 8, .85, .1), 'cheer@57': R(6, None, 0, 'Cheer')}
+    if job == 'giant': return {'run@57': R(8, None, 0, 'Running_B'), 'hit@57': seq('Unarmed_Melee_Attack_Punch_A' if 'Unarmed_Melee_Attack_Punch_A' in a else '2H_Melee_Attack_Chop', 8, .85, .1), 'cheer@57': R(6, None, 0, 'Cheer')}
+    if job in ('meister', 'graeber', 'kerker'):
+        h = {'meister': '2H_Melee_Attack_Chop', 'graeber': 'Spellcast_Raise', 'kerker': '1H_Melee_Attack_Chop'}[job]
+        return {'run@46': R(8, None, 0, 'Walking_A'), 'hit@46': seq(h, 8, .85, 0), 'spin@46': seq('2H_Melee_Attack_Spin', 6, .9, .1), 'cast@46': seq('Taunt', 4, .7, .1), 'die@46': seq('Death_A', 6)}
     if job == 'king': return {'run@46': R(8, None, 0, 'Walking_A'), 'hit@46': seq('2H_Melee_Attack_Chop', 9, .85, 0), 'spin@46': seq('2H_Melee_Attack_Spin', 6, .9, .1), 'cast@46': seq('Taunt', 5, .7, .1), 'die@46': seq('Death_A', 7)}
     chop = a['1H_Melee_Attack_Chop'] if job != 'brute' else a['2H_Melee_Attack_Chop']; e = chop.frame_range[1]; r = a['Running_A']
     hit = [(r, r.frame_range[1] * i / 8, chop, e * (.12 + .62 * i / 8)) for i in range(8)]

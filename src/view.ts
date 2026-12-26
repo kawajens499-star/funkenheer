@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { CFG, MOODS, TROOPS, type MoodId, type PlaceId, type TroopId } from './config.ts'
+import { CFG, MOODS, TROOPS, type MoodId, type Level, type PlaceId, type TroopId } from './config.ts'
 import { fireOn, type Game, type Panel, type Pickup, type Thing } from './game.ts'
 import { Sprites, fogUniforms, frames, loadSprites, loadTexture, textures } from './sprites.ts'
 import { Effects } from './effects.ts'
@@ -18,21 +18,57 @@ import props3 from './gfx/props-friedhof.webp'
 import road4 from './gfx/road-mine.webp'
 import ground4 from './gfx/ground-mine.webp'
 import props4 from './gfx/props-mine.webp'
+import road5 from './gfx/road-verlies.webp'
+import ground5 from './gfx/ground-verlies.webp'
+import props5 from './gfx/props-verlies.webp'
+import road6 from './gfx/road-burg.webp'
+import ground6 from './gfx/ground-burg.webp'
+import props6 from './gfx/props-burg.webp'
 import bossUrl from './gfx/bossTex.webp'
 T.ColorManagement.enabled = false // Farben sind schon fertig berechnet und werden unverändert ausgegeben
 
 interface Rag { on: boolean; kind: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rot: number; vr: number; t: number }
 interface Packed { s: number; p: string; u: string; i: string; w: boolean; o?: number[] }
-const QUALITY = [{ px: 2, fx: 1 }, { px: 1.6, fx: 1 }, { px: 1.35, fx: .75 }, { px: 1.15, fx: .55 }, { px: 1, fx: .4 }]
+const QUALITY = [{ px: 3, fx: 1 }, { px: 2.5, fx: 1 }, { px: 2, fx: 1 }, { px: 1.6, fx: .9 }, { px: 1.35, fx: .75 }, { px: 1.15, fx: .55 }, { px: 1, fx: .4 }]
+const HORIZONT = import.meta.glob('./gfx/horizont-*.webp', { eager: true, import: 'default' }) as Record<string, string>
 // Orte: Bilder für Straße, Boden, Aufbauten und die Plätze der Laternen [Seite × Abstand, Meter, Höhe]
 const PLACES: Record<PlaceId, { tex: string[]; geo: string; lamps: number[][] }> = {
   damm: { tex: [roadUrl, groundUrl, propsUrl], geo: '', lamps: [[-4.75, -13.5, 2.35], [-4.75, 4.5, 2.35], [4.75, -4.5, 2.35], [4.75, 13.5, 2.35]] },
   dorf: { tex: [road2, ground2, props2], geo: '-dorf', lamps: [[-5.2, -7, 2.1], [5.2, 1, 2.1], [-5.2, 11, 2.1]] },
   mine: { tex: [road4, ground4, props4], geo: '-mine', lamps: [[-5.9, -13.5, 2.7], [5.9, -13.5, 2.7], [-5.9, -4.5, 2.7], [5.9, -4.5, 2.7], [-5.9, 4.5, 2.7], [5.9, 4.5, 2.7], [-5.9, 13.5, 2.7], [5.9, 13.5, 2.7]] },
+  verlies: { tex: [road5, ground5, props5], geo: '-verlies', lamps: [-13.5, -4.5, 4.5, 13.5].flatMap(y => [[-7.7, y, 3.3], [7.7, y, 3.3]]) },
+  burg: { tex: [road6, ground6, props6], geo: '-burg', lamps: [[-5.7, -4.5, 2.4], [-5.7, 13.5, 2.4], [5.7, -13.5, 2.4], [5.7, 4.5, 2.4]] },
   friedhof: { tex: [road3, ground3, props3], geo: '-friedhof', lamps: [[-6, -9, 2.6], [6, -9, 2.6], [-6, 9, 2.6], [6, 9, 2.6]] },
 }
 const P = 36, rand = (a: number, b: number) => a + Math.random() * (b - a), white = 0xffffff
 const bytes = (s: string) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer }
+interface Stein { z: number; p: number[]; u: number[]; c: number[] }
+/** Sucht im gebackenen Umfeld die Steine, Latten und Brocken am Straßenrand heraus. Mitte bei x = 0, Höhe auf gut einen Meter gebracht */
+function steine(g: T.BufferGeometry, bild: CanvasImageSource): Stein[] {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const cx = cv.getContext('2d', { willReadFrequently: true })!; cx.drawImage(bild, 0, 0, 512, 512); const px = cx.getImageData(0, 0, 512, 512).data
+  const hell = (x: number, y: number) => { const o = (Math.min(511, Math.max(0, Math.floor((1 - y) * 512))) * 512 + Math.min(511, Math.max(0, Math.floor(x * 512)))) * 4; return px[o] + px[o + 1] + px[o + 2] }
+  const lies = (n: string, d: number) => { const A = g.getAttribute(n) as T.BufferAttribute, o = new Float32Array(A.count * d); for (let i = 0; i < A.count; i++) { o[i * d] = A.getX(i); o[i * d + 1] = A.getY(i); if (d > 2) o[i * d + 2] = A.getZ(i) } return o }, p = lies('position', 3), u = lies('uv', 2), I = g.index!.array, N = p.length / 3, id = new Map<string, number>(), par: number[] = [], w = new Int32Array(N)
+  for (let i = 0; i < N; i++) { const k = Math.round(p[i * 3] * 400) + '|' + Math.round(p[i * 3 + 1] * 400) + '|' + Math.round(p[i * 3 + 2] * 400); let j = id.get(k); if (j === undefined) { j = id.size; id.set(k, j); par.push(j) } w[i] = j }
+  const f = (a: number) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a }
+  for (let i = 0; i < I.length; i += 3) { const a = f(w[I[i]]); par[f(w[I[i + 1]])] = a; par[f(w[I[i + 2]])] = f(a) }
+  const T3 = new Map<number, number[]>(); for (let i = 0; i < I.length; i += 3) { const r = f(w[I[i]]); let l = T3.get(r); if (!l) T3.set(r, l = []); l.push(I[i], I[i + 1], I[i + 2]) }
+  const out: Stein[] = []; let top = .4
+  for (const l of T3.values()) {
+    let x0 = 99, x1 = -99, y0 = 99, y1 = -99, z0 = 99, z1 = -99; for (const i of l) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z) }
+    if (x0 < 5.15 || x1 > 7 || y0 < -.6 || y1 < .3 || y1 > 1.6 || l.length !== 132 || Math.abs(z0 + z1) / 2 > P / 2) continue
+    top = Math.max(top, y1); const n = l.length / 3, uv = l.flatMap(i => [u[i * 2], u[i * 2 + 1]]), q = l.flatMap(i => [p[i * 3] - 6, p[i * 3 + 1], p[i * 3 + 2]]), col: number[] = []
+    // Seiten, die im Umfeld verdeckt lagen, sind schwarz gebacken: sie bekommen die Oberfläche einer hellen Seite, abgetönt nach ihrer Lage
+    const L = Array.from({ length: n }, (_, k) => hell((uv[k * 6] + uv[k * 6 + 2] + uv[k * 6 + 4]) / 3, (uv[k * 6 + 1] + uv[k * 6 + 3] + uv[k * 6 + 5]) / 3)), gut = [...L.keys()].sort((a, b) => L[b] - L[a]).slice(0, Math.ceil(n * .3)), soll = L[gut[gut.length >> 1]]
+    for (let k = 0; k < n; k++) {
+      const o = k * 9, ax = q[o + 3] - q[o], ay = q[o + 4] - q[o + 1], az = q[o + 5] - q[o + 2], bx = q[o + 6] - q[o], by = q[o + 7] - q[o + 1], bz = q[o + 8] - q[o + 2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, h = Math.hypot(nx, ny, nz) || 1; let t = 1
+      if (L[k] < soll * .8) { const m = gut[k % gut.length]; for (let j = 0; j < 6; j++) uv[k * 6 + j] = u[l[m * 3 + (j >> 1)] * 2 + (j & 1)]; t = .62 + .38 * Math.max(0, ny / h) + .1 * Math.max(0, nx / h) }
+      for (let j = 0; j < 3; j++) { const y = Math.min(1, .72 + q[o + j * 3 + 1] * .5); col.push(t * y, t * y, t * y * 1.02) }
+    }
+    out.push({ z: (z0 + z1) / 2, p: q, u: uv, c: col })
+  }
+  const k = Math.max(1, .95 / top); if (k > 1) for (const q of out) for (let i = 1; i < q.p.length; i += 3) q.p[i] *= k
+  return out
+}
 function unpack(d: Packed) {
   const g = new T.BufferGeometry(), q = new Int16Array(bytes(d.p)), p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q[i] / 32767 * d.s
   g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('uv', new T.BufferAttribute(new Uint16Array(bytes(d.u)), 2, true)); g.setIndex(new T.BufferAttribute(d.w ? new Uint32Array(bytes(d.i)) : new Uint16Array(bytes(d.i)), 1)); return g
@@ -45,13 +81,14 @@ const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shama
 export class View {
   fx = new Effects(); r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(55, 1, 2, 110); time = 0; unitsPerPixel = .02; scaleCam = 1; quality = 0; fps = 60; low = 0
   private doors: T.Mesh[] = []; place: PlaceId | '' = ''; private want: PlaceId = 'damm'; private sets: { o: T.InstancedMesh; m: T.MeshBasicMaterial }[] = []; private chaseK = 0; private world = 0xffffff
+  private himmel!: T.Mesh; private hu = { karte: { value: null as T.Texture | null }, wolken: { value: null as T.Texture | null }, sky: { value: new T.Color() }, oben: { value: new T.Color() }, licht: { value: new T.Color() }, zeit: { value: 0 }, dunst: { value: .4 }, da: { value: 0 } }
   private S!: Sprites; private G!: Sprites; private scrollers: T.Object3D[] = []; private castle!: T.Mesh; private rags: Rag[] = []
   private boss = new T.Group(); private part: Record<string, T.Mesh> = {}; private bossU = { map: { value: null as T.Texture | null }, flash: { value: 0 }, glow: { value: 0 }, rage: { value: 0 }, amb: { value: new T.Color(1, 1, 1) } }
-  private warm = 0; private trauma = 0; private kick = 0; private camX = 0; private px = 2; private slow = 0; private count = 0; private worst = 0; private maxPx = 2; private bossFall = 0; private slamT = 1; private roll = 0; private v = new T.Vector3(); private mats: T.MeshBasicMaterial[] = []; private lamp = 1; private gd = 0; private rain = 0; private far = 0; private drops = Array.from({ length: 70 }, () => ({ x: rand(-9, 9), y: rand(0, 11), z: rand(-34, 8) }))
+  private warm = 0; private trauma = 0; private kick = 0; private camX = 0; private px = 2; private good = 0; private tries = 0; private slow = 0; private count = 0; private worst = 0; private maxPx = 2; private bossFall = 0; private slamT = 1; private roll = 0; private v = new T.Vector3(); private mats: T.MeshBasicMaterial[] = []; private lamp = 1; private gd = 0; private rain = 0; private far = 0; private drops = Array.from({ length: 70 }, () => ({ x: rand(-9, 9), y: rand(0, 11), z: rand(-34, 8) }))
 
   constructor(canvas: HTMLCanvasElement) {
-    this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); this.r.outputColorSpace = T.LinearSRGBColorSpace; this.maxPx = Math.min(devicePixelRatio || 1, 2)
-    for (let i = 0; i < 170; i++) this.rags.push({ on: false, kind: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vr: 0, t: 0 }); this.setQuality(0)
+    this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); this.r.outputColorSpace = T.LinearSRGBColorSpace; this.maxPx = Math.min(devicePixelRatio || 1, 3)
+    for (let i = 0; i < 170; i++) this.rags.push({ on: false, kind: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vr: 0, t: 0 }); let q = 1; try { q = Math.min(QUALITY.length - 1, Math.max(0, +(localStorage.getItem('funkenheer.q') ?? 1) || 0)) } catch { /* egal */ } this.setQuality(q)
   }
   async load() {
     const [castle, boss, door] = await Promise.all([castleUrl, bossUrl, doorUrl].map(u => loadTexture(u))); await loadSprites()
@@ -61,26 +98,44 @@ export class View {
     this.bossU.map.value = boss; const bm = new T.ShaderMaterial({ uniforms: this.bossU, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform sampler2D map; uniform vec3 amb; uniform float flash, glow, rage; varying vec2 u; void main(){ vec3 c = texture2D(map, u).rgb * amb; float e = smoothstep(.38, .62, c.r - c.b) * smoothstep(.75, .95, c.r); c += e * glow * vec3(.55, .3, .08); c *= mix(vec3(1.), vec3(1.18, .86, .8), rage); gl_FragColor = vec4(mix(c, vec3(1., .95, .85), flash), 1.); }' })
     for (const [k, d] of Object.entries(G.boss)) { const m = this.part[k] = new T.Mesh(unpack(d), bm); m.position.fromArray(d.o!); this.boss.add(m) } sc.add(this.boss)
-    this.G = new Sprites(sc, 900, true, 2); this.S = new Sprites(sc, 2600, false, 5)
+    this.hu.wolken.value = await loadTexture(HORIZONT['./gfx/horizont-wolken.webp']); this.hu.wolken.value.wrapS = T.RepeatWrapping
+    // Himmel mit Verlauf, ziehenden Wolken und der fernen Landschaft des Ortes
+    this.himmel = new T.Mesh(new T.PlaneGeometry(150, 100).translate(0, 46, 0), new T.ShaderMaterial({ uniforms: this.hu, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D karte, wolken; uniform vec3 sky, oben, licht; uniform float zeit, dunst, da; varying vec2 u;
+        void main(){ float y = u.y * 100. - 4.; vec3 c = mix(sky, oben, smoothstep(4., 58., y)); vec2 w = vec2(u.x * 1.7 + zeit * .0035, (y - 12.) / 30.); vec4 k = texture2D(wolken, w); if (w.y > 0. && w.y < 1.) c = mix(c, mix(k.rgb * licht, sky, .45), k.a * .8);
+          vec2 h = vec2((u.x - .5) * 1.5 + .5, (y + 3.) / 33.); if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(karte, h, -.5); c = mix(c, mix(f.rgb * licht, sky, dunst + (1. - dunst) * (1. - smoothstep(0., .3, h.y)) * .75), f.a * da); } gl_FragColor = vec4(c, 1.); }` })); this.himmel.frustumCulled = false; this.himmel.renderOrder = -5; sc.add(this.himmel)
+    this.G = new Sprites(sc, 2400, true, 2); this.S = new Sprites(sc, 4600, false, 5)
     for (const t of [castle, boss, door, ...textures]) this.r.initTexture(t) // alles vorab auf die Grafikkarte, damit später nichts ruckelt
     this.boss.visible = true; this.G.end(); this.S.end(); this.r.compile(sc, this.cam); this.resize()
   }
   /** Ort wechseln: lädt dessen Bilder und gibt die des vorigen Ortes wieder frei */
   async setPlace(id: PlaceId) {
     this.want = id; if (this.place === id) return
-    const Q = PLACES[id], G = geo as unknown as Record<string, Packed>, [road, ground, props] = await Promise.all(Q.tex.map(u => loadTexture(u))); if (this.want !== id || this.place === id) return
-    road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 4; ground.anisotropy = props.anisotropy = 2
+    const Q = PLACES[id], G = geo as unknown as Record<string, Packed>, [road, ground, props, fern] = await Promise.all([...Q.tex, HORIZONT[`./gfx/horizont-${id}.webp`]].map(u => loadTexture(u))); if (this.want !== id || this.place === id) return
+    this.hu.karte.value?.dispose(); this.hu.karte.value = fern; this.hu.da.value = 1; road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 16; ground.anisotropy = 8; props.anisotropy = 4
     for (const q of this.sets) { this.scene.remove(q.o); q.o.geometry.dispose(); q.o.dispose(); q.m.map?.dispose(); q.m.dispose(); this.mats.splice(this.mats.indexOf(q.m), 1) } this.sets = []; this.scrollers = []
     for (const [g, map] of [[unpack(G['props' + Q.geo]), props], [unpack(G['ground' + Q.geo]), ground], [new T.PlaneGeometry(11.4, P).rotateX(-Math.PI / 2), road]] as const) {
       const m = new T.MeshBasicMaterial({ map }), o = new T.InstancedMesh(g, m, 4), k = new T.Matrix4(); m.color.set(this.world); for (let i = 0; i < 4; i++) o.setMatrixAt(i, k.makeTranslation(0, 0, P - i * P)); o.frustumCulled = false; this.r.initTexture(map); this.scene.add(o); this.scrollers.push(o); this.sets.push({ o, m }); this.mats.push(m)
     }
-    this.place = id
+    this.stein = steine(unpack(G['props' + Q.geo]), props.image as CanvasImageSource); if (!this.steinMat) { this.steinMat = new T.MeshBasicMaterial({ vertexColors: true }); this.mats.push(this.steinMat) } this.steinMat.map = props; this.steinMat.color.set(this.world); this.steinMat.needsUpdate = true; this.place = id; if (this.lv) this.strecke(this.lv)
   }
-  setMood(id: MoodId, bossAt: number) {
+  private castleOn = true; private stein: Stein[] = []; private steinMat!: T.MeshBasicMaterial; private gassen: T.Mesh | null = null; private lv: Level | null = null
+  /** Trennmauern der Strecke aus denselben Steinen wie der Straßenrand des Ortes, fest verbaut vom Start an */
+  strecke(L: Level) {
+    this.lv = L; if (this.gassen) { this.scene.remove(this.gassen); this.gassen.geometry.dispose(); this.gassen = null } if (!this.stein.length) return
+    const pos: number[] = [], uv: number[] = [], col: number[] = []
+    for (const e of L.events) if (e.type === 'fork') for (const x of e.ways === 3 ? [-1.75, 1.75] : [0]) for (let k = Math.floor((e.at - P) / P); k <= (e.at + e.len) / P + 1; k++) for (const q of this.stein) {
+      const f = k * P - q.z; if (f < e.at || f > e.at + e.len) continue
+      for (let i = 0; i < q.p.length; i += 3) pos.push(x + q.p[i] * (e.ways === 3 ? .72 : 1), q.p[i + 1], q.p[i + 2] - k * P); for (const u of q.u) uv.push(u); for (const u of q.c) col.push(u)
+    }
+    if (!pos.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); this.gassen = new T.Mesh(g, this.steinMat); this.scene.add(this.gassen)
+  }
+  setMood(id: MoodId, bossAt: number, tor = true) {
     const m = MOODS[id], c = m.sky; this.scene.background = new T.Color(c); fogUniforms.fc.value.set(c); fogUniforms.fr.value.set(m.fog[0], m.fog[1]); fogUniforms.amb.value.set(m.fig); this.scene.fog = new T.Fog(c, m.fog[0], m.fog[1])
+    this.hu.sky.value.set(c); this.hu.licht.value.set(m.world); this.hu.dunst.value = id === 'nebel' ? .68 : id === 'regen' ? .5 : .3; this.hu.oben.value.set(c).lerp(new T.Color(m.oben), .8); this.castleOn = tor
     this.world = m.world; for (const x of this.mats) x.color.set(m.world); this.bossU.amb.value.set(m.fig); this.lamp = m.lamp; this.rain = m.rain; this.fx.leafy = m.leaves; this.atCastle = -(bossAt + 32)
   }
-  setQuality(q: number) { this.quality = q; this.px = Math.min(this.maxPx, QUALITY[q].px); this.fx.amount = QUALITY[q].fx; this.resize() }
+  setQuality(q: number) { this.quality = q; try { localStorage.setItem('funkenheer.q', String(q)) } catch { /* egal */ } this.px = Math.min(this.maxPx, QUALITY[q].px); this.fx.amount = QUALITY[q].fx; this.resize() }
   resize() {
     const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.px); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix()
     this.scaleCam = Math.max(.95, Math.min(1.7, 10.9 / (18 * this.cam.aspect))); this.unitsPerPixel = 2 * 17.3 * this.scaleCam * Math.tan(27.5 * Math.PI / 180) / h
@@ -104,16 +159,17 @@ export class View {
     if (this.stage) g = Object.assign(Object.create(g), this.empty) as Game; this.castle.position.z = this.stage ? -40 : this.atCastle
     this.time += dt; this.gd = g.dist; const t = this.time, S = this.S, G = this.G; S.begin(); G.begin()
     this.count++; this.slow += realDt; this.worst = Math.max(this.worst, realDt) // Auflösung und Partikelmenge automatisch senken, wenn das Handy nicht hinterherkommt
-    if (this.slow >= 1) { this.fps = Math.round(this.count / this.slow); this.low = Math.round(1 / this.worst); this.worst = 0; if (this.fps < 56 && this.warm++ > 1 && this.quality < QUALITY.length - 1) { this.setQuality(this.quality + 1); this.warm = 0 } else if (this.fps >= 56) this.warm = Math.min(this.warm, 1); this.count = 0; this.slow = 0 }
+    if (this.slow >= 1) { this.fps = Math.round(this.count / this.slow); this.low = Math.round(1 / this.worst); this.worst = 0; if (this.fps < 56 && this.warm++ > 1 && this.quality < QUALITY.length - 1) { this.setQuality(this.quality + 1); this.warm = this.good = 0; this.tries++ } else if (this.fps >= 58 && this.quality > 0 && this.px < this.maxPx && ++this.good > 25 && this.tries < 3) { this.good = 0; this.setQuality(this.quality - 1) } else if (this.fps >= 56) this.warm = Math.min(this.warm, 1); this.count = 0; this.slow = 0 }
 
     // ── Armee ──
-    const gateF = -this.castle.position.z - 1, win = !this.stage && g.phase === 'win', gt = win ? g.gate : -1, open = gt < 0 ? 0 : Math.min(1, gt / .28), sw = open * (2 - open) * 1.75 + (gt > .28 ? Math.sin((gt - .28) * 16) * .12 * Math.exp(-(gt - .28) * 5) : 0); this.doors.forEach((d, i) => { d.rotation.y = i ? -sw : sw })
+    const gateF = this.stage || this.castleOn ? -this.castle.position.z - 1 : 1e6, win = !this.stage && g.phase === 'win', gt = win ? g.gate : -1, open = gt < 0 ? 0 : Math.min(1, gt / .28), sw = open * (2 - open) * 1.75 + (gt > .28 ? Math.sin((gt - .28) * 16) * .12 * Math.exp(-(gt - .28) * 5) : 0); this.doors.forEach((d, i) => { d.rotation.y = i ? -sw : sw })
     G.hex(frames.soft[0], 0, .012, -gateF + 1.9, 17, 4.5, 0, 0x0c0814, 1, .62); if (open > 0) for (let i = 0; i < 7; i++) S.hex(frames.white[0], 0, 2.8, -gateF - .7 - i * .8, 5.6, 6.4, 0, 0x07040c, 1, .16 + i * .07, 0, 0) // im Durchgang wird es nach hinten dunkel
     const won = g.phase === 'win' && g.speed < 2, bossT = g.phase === 'boss', lean = Math.max(-.22, Math.min(.22, (g.x - g.targetX) * .22)), F = frames, sh = F.soft[0], k0 = .61, fury = g.fury > 0
-    const inGate = g.dist + g.rz * .3 > gateF; if (g.count > 0 && !inGate) G.hex(F.soft[0], g.x, .012, -g.dist, g.rx * 2.9 + 1, g.rz * 2.7 + 1, 0, 0x0a2430, 1, .42) // dunkler Grund unter der Armee
+    const inGate = g.dist + g.rz * .3 > gateF; if (g.count > 0 && !inGate) G.hex(F.soft[0], g.mx, .012, -g.dist + (g.rb - g.rz) / 2, g.rx * 2.9 + 1, (g.rz + g.rb) * 1.35 + 1, 0, 0x0a2430, 1, .42) // dunkler Grund unter der Armee
     for (const u of g.units) {
       if (u.pop <= 0 || g.dist + u.f > gateF + 5) continue; const ins = Math.max(0, Math.min(1, (g.dist + u.f - gateF) / 4.2)); const p = u.pop, n = SPRITE[u.kind], near = TROOPS[u.kind].melee, s = k0 * (p < 1 ? (p * 1.5 - p * p * .5) * (1 + Math.sin(p * 3.14) * .4) : 1), ph = u.phase / 6.283, z = -(g.dist + u.f) + u.recoil * .14, hit = u.swing < .3 && n !== 'unit'
       const a = won ? F[n + '-cheer'] : hit ? F[n + '-hit'] : bossT && !u.out ? F[n + '-stand'] : n === 'unit' && u.since < .16 ? F['unit-runb'] : F[n + '-run'], sp = won ? 1.1 : bossT && !u.out ? .9 : g.phase === 'ready' ? 1.4 : 2.15, fr = hit ? a[Math.min(a.length - 1, Math.floor(u.swing / .3 * a.length))] : a[Math.floor((t * sp + ph) * a.length) % a.length], b = (.9 + (ph * 7 % 1) * .2) * (1 - ins * .95)
+      if (u.kind === 'mage' && u.recoil > .45) S.hex(F.star[0], u.x + .1, 1.5, z - .25, 1.15 * u.recoil, 1.15 * u.recoil, u.phase, g.weapon === 1 || fury ? 0xffa040 : 0x6fc4ff, 1, u.recoil * .8, 1, 1.5)
       const hop = won ? Math.max(0, Math.sin(t * 9 + u.phase)) * .35 : 0; G.put(sh, u.x + .13, .02, z - .05, .98, .66, 0, .05, .03, .1, .58)
       S.put(fr, u.x, hop, z, s * (1 + u.recoil * .06), s * (1 - u.recoil * .08), near && u.out ? 0 : lean, fury ? b * 1.2 : b, fury ? b * 1.08 : b, fury ? b * .8 : b, ins > .75 ? (1 - ins) * 4 : 1, 0, u.flash * .75)
     }
@@ -121,10 +177,10 @@ export class View {
       const a = won ? F['captain-cheer'] : bossT ? F['captain-stand'] : F['captain-run'], z = -(g.dist + g.rz * .35), fr = a[Math.floor(t * (won ? 1 : bossT ? .8 : 1.7) * a.length) % a.length], fl = 1 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .06
       G.put(sh, g.x + .2, .02, z, 1.3, .9, 0, .08, .03, .12, .45); S.put(fr, g.x, 0, z, .7, .7, lean, 1.06, 1.06, 1.06, 1, 0, 0, 0, 1.35); const lx = g.x + .72, ly = 1.75; S.hex(F.glow[0], lx, ly, z, 2.1 * fl, 2.1 * fl, 0, 0xffb040, 1, .8, 1, 1.7); G.hex(F.glow[0], g.x + .2, .03, z, 8 * fl, 7 * fl, 0, fury ? 0xffb020 : 0xffa040, 1, (fury ? .75 : .3) * Math.min(1.3, this.lamp), 1)
     }
-    if (win && g.gate < .5 && (g.boss?.t ?? 0) > .7) { const f = g.dist + g.rz * .9 + 1.6 + (g.gate >= 0 ? -g.gate * 5 : 0), sh2 = Math.abs(Math.sin(t * 11)) * .1; G.put(F.soft[0], g.x + .3, .02, -f, 3.4, 6.4, 0, .05, .02, .08, .6 * (g.gate > 0 ? 1 - g.gate * 2 : 1)); S.put(F.ramme[0], g.x, .1 + sh2, -f, 1.05, 1.05, 0, 1.08, 1.08, 1.08, g.gate > 0 ? 1 - g.gate * 2 : 1, 0, 0, 0, .3) }
-    if (g.flow > .5 && g.phase === 'run') { const q = (g.flow - .5) * 2; G.hex(F.glow[0], g.x, .03, -g.dist - g.rz * .5, g.rx * 3.4, g.rz * 4, 0, 0x8fe8ff, 1, .6 * q, 1); if (Math.random() < q * dt * 34) this.fx.dust(g.x + rand(-g.rx, g.rx), -g.dist + g.rz, 1, 2.4, .7); for (let i = 0; i < 9; i++) { const y = (t * 2.6 + i * .37) % 1, s = i % 2 ? 1 : -1; S.hex(F.spark[0], g.x + s * (g.rx + .4 + (i * .53 % 1) * .8), .9 + (i * .71 % 1), -g.dist - 5 + y * 13, .14, 3.8, 0, 0xe8fbff, 1, .8 * q * Math.sin(y * 3.14), .8, 1.1) } }
+    if (win && g.level.tor && g.gate < .5 && (g.boss?.t ?? 0) > .7) { const f = g.dist + g.rz * .9 + 1.6 + (g.gate >= 0 ? -g.gate * 5 : 0), sh2 = Math.abs(Math.sin(t * 11)) * .1; G.put(F.soft[0], g.x + .3, .02, -f, 3.4, 6.4, 0, .05, .02, .08, .6 * (g.gate > 0 ? 1 - g.gate * 2 : 1)); S.put(F.ramme[0], g.x, .1 + sh2, -f, 1.05, 1.05, 0, 1.08, 1.08, 1.08, g.gate > 0 ? 1 - g.gate * 2 : 1, 0, 0, 0, .3) }
+    this.masse += (g.masse - this.masse) * (1 - Math.exp(-1.2 * realDt)); if (g.phase === 'run' && !this.stage && Math.random() < (Math.max(0, g.flow - .5) + g.masse * 1.6) * dt * 34) { const s = Math.random() < .5 ? -1 : 1; this.fx.dust(g.mx + s * g.rx * rand(.7, 1.1), -g.dist + rand(0, g.rb), 1, 2.2, .6 + g.masse * .5) } // Staub an den Füßen, bei einer großen Armee ringsum
     if (g.ally && !this.stage) this.drawAlly(g); if (g.cart && !this.stage) this.drawCart(g)
-    if (fury) this.fx.fury(g.x, -g.dist, dt, g.rx, g.rz)
+    if (fury) this.fx.fury(g.mx, -g.dist, dt, g.rx, (g.rz + g.rb) / 2)
 
     // ── Gegner ──
     for (const e of g.enemies) {
@@ -140,13 +196,17 @@ export class View {
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
-    if (g.hold) this.lanes(g.hold.f + 5, 31, g.dist, g.hold.t); if (g.chase) this.hunters(g.chase.f, g, dt)
+    if (this.gassen) this.gassen.visible = !this.stage; if (g.chase) this.hunters(g.chase.f, g, dt)
     // ── Pfeile ──
     const ar = F.arrow[0], fl = F.flame[0], sp = F.spark[0]
     const thin = Math.max(.3, Math.min(1, 40 / Math.max(1, g.arrows.length))) // viele Kugeln: jede leuchtet schwächer, sonst wird es ein weißer Fleck
     for (const a of g.arrows) {
       const rot = -Math.atan2(a.vx, a.sp), w = fury ? 3 : a.w, z = -a.f
-      if (a.style === 1) { const c = [0x59d8ff, 0xff8a2a, 0x8fa8ff, 0xffc02e][w], q = 1 + Math.sin(t * 30 + a.x * 9) * .1; S.hex(F.glow[0], a.x, .95, z + .5, .7, 1.7, 0, c, 1, thin * .5, 1, 1.18); S.hex(F.orb[0], a.x, .95, z, .82 * q, .82 * q, t * 7, c, 1.25, .35 + .65 * thin, .7 * thin, 1.2); G.hex(F.glow[0], a.x, .03, z, 2.4, 2.4, 0, c, 1, .3 * thin, 1); continue }
+      if (a.style === 1) { // Feuerball mit züngelndem Schweif
+        const gold = w === 1 || w === 3, K = F[gold ? 'kugelg' : 'kugelb'], c = gold ? 0xff8a2a : w === 2 ? 0x9a7aff : 0x3fa0ff, q = 1 + Math.sin(t * 23 + a.x * 9) * .07, v = w === 2 ? .8 : 1, dick = .74 + .3 * thin, h = .95 + Math.sin(t * 9 + a.x * 5) * .06
+        S.put(K[Math.floor(t * 26 + a.x * 31 + 999) % K.length], a.x, h, z, .98 * q * dick, 1.12 * dick, rot, 1.05, v, 1.05, .7 + .3 * thin, .1 + .35 * thin, 0, 0, 1.2); S.hex(F.glow[0], a.x, h, z, 1.7, 1.7, 0, c, 1, .34 * thin * thin, 1, 1.18); G.hex(F.glow[0], a.x, .03, z, 2.8, 2.6, 0, c, 1, .4 * thin, 1)
+        if (Math.random() < dt * 5 * thin) this.fx.embers(a.x, .8, z + .9, 1, .12, c); continue
+      }
       if (a.style === 2) { const c = [0xd8f4ff, 0xff9a3a, 0xa9c0ff, 0xffd24a][w]; S.hex(F.slash[0], a.x, .75, z, 1.15, .62, rot, c, 1.1, .9, .6, 1.2); continue }
       if (!w) { S.put(ar, a.x, .8, z, .27, 1.12, rot, 1.15, 1.12, 1.05, 1, 0, .15, 0, 1.2); S.put(sp, a.x, .8, z + .8, .12, 1.8, rot, .8, .95, 1, .55, 1, 0, 0, 1.15); continue }
       const c = w === 1 ? 0xff4a08 : w === 2 ? 0x3f6cff : 0xff8a10, q = .85 + ((a.x * 91 + t * 23) % 1 + 1) % 1 * .3; S.put(ar, a.x, .8, z, .24, 1.05, rot, w === 2 ? .9 : 1.2, 1.05, w === 2 ? 1.3 : .8, 1, 0, w > 1 ? .35 : .1, 0, 1.2)
@@ -166,24 +226,24 @@ export class View {
       else if (z.kind === 'hex') { const R = z.r * 2.25; G.hex(F.hex[0], z.x, .035, -z.f, R, R, t * 2.4, 0xb42cff, 1.2, .55 + .45 * bl); G.hex(F.disc[0], z.x, .03, -z.f, R * k, R * k, 0, 0xc040ff, 1.2, .7); G.hex(F.glow[0], z.x, .04, -z.f, R * 1.8, R * 1.8, 0, 0x9a20ff, 1, .6 * bl, 1); if (Math.random() < .5) this.fx.embers(z.x, .2, -z.f, 1, z.r * .8, 0xc46bff) }
       else { const w = z.x1 - z.x0; G.hex(F.white[0], (z.x0 + z.x1) / 2, .03, -z.f - 3, w, 16, 0, 0xff1838, 1, .3 * bl + .12); G.hex(F.white[0], (z.x0 + z.x1) / 2, .035, -z.f - 3 - 8 * (1 - k), w, 16 * k, 0, 0xff3a1a, 1.1, .42); for (let i = 0; i < 6; i++) G.hex(F.up[0], (z.x0 + z.x1) / 2, .04, -z.f + 3.5 - i * 2.6, 1.5, 1.5, Math.PI, 0xffd0c0, 1, .75 * bl); G.hex(F.glow[0], z.x < 0 ? z.x1 : z.x0, .05, -z.f - 3, 1.4, 18, 0, 0xff4a2a, 1.2, .8 * bl, 1) }
     }
+    if (!this.castleOn && !this.stage) { const f = g.zielF, d = f - g.dist; if (d < 78 && d > -14) { S.put(F.ziel[0], 0, 0, -f, 1, 1, 0, 1.06, 1.06, 1.06, 1, 0, 0, 0, .4); G.hex(F.glow[0], 0, .03, -f, 14, 6, 0, 0xffc85a, 1, .5, 1); for (const s of [-1, 1]) G.put(F.soft[0], s * 5 + .4, .02, -f, 2, 1.3, 0, .05, .02, .08, .6) } }
     this.drawBoss(g, dt); if (this.rain) for (const d of this.drops) { d.y -= dt * 24; d.x += dt * 2; if (d.y < 0) { G.hex(F.ring[0], d.x, .02, -g.dist + d.z, .5, .4, 0, 0xcfe4f5, 1, .4, .6); d.y = rand(8, 13); d.x = rand(-9, 8); d.z = rand(-34, 8) } S.hex(F.spark[0], d.x, d.y, -g.dist + d.z, .05, 1.5, -.08, 0xcfe4ff, 1, .5, .3, 3) } G.end(); S.end()
     const base = -Math.floor(g.dist / P) * P; for (const s of this.scrollers) s.position.z = base
 
+    this.hu.zeit.value = t; this.himmel.position.set(this.camX * .7, 0, -g.dist - 88); this.castle.visible = this.stage || this.castleOn
     // ── Kamera ──
     this.camX += (g.x * .28 - this.camX) * (1 - Math.exp(-6 * dt)); this.trauma = Math.max(0, this.trauma - realDt * 1.7); this.kick *= Math.exp(-7 * realDt); this.roll *= Math.exp(-6 * realDt)
-    this.far += ((bossT && g.boss!.kind !== 'horde' ? 1 : 0) - this.far) * (1 - Math.exp(-2.2 * realDt)); this.chaseK += ((g.chase && !this.stage ? 1 : 0) - this.chaseK) * (1 - Math.exp(-2 * realDt)); const ch = this.chaseK, far = this.far, k = this.scaleCam * (1 + ch * .12), q = this.trauma ** 2 * .5, w = t * 38, z = -Math.min(g.dist, g.phase === 'win' ? Math.max(g.level.bossAt + .5, gateF - 13) : 1e9); this.cam.fov = 55 - this.kick * 4 + (this.stage ? 0 : g.flow * 3.5); this.cam.updateProjectionMatrix()
-    this.dive += ((win && (g.boss?.t ?? 0) > 1.1 ? 1 : 0) - this.dive) * (1 - Math.exp(-1.5 * realDt)); if (!win) this.dive = 0; const dv = this.dive * this.dive * (3 - 2 * this.dive); this.cam.position.set(this.camX + Math.sin(w) * q, (15 + far * 1.2 - dv * 6.5) * k + Math.sin(w * 1.3 + 1) * q, z + (9.5 + far * 1 + ch * 2.4 - g.flow * .8) * k); this.cam.lookAt(this.camX * .9 + Math.sin(w * .9) * q * .5, far * 1.2 + dv * 2.4, z - (5.5 + far * 3.6 - ch * 2.2 + dv * 5) * k); this.cam.rotateZ(Math.sin(w * .7) * q * .03 + this.roll); if (this.stage) { this.intro = 1; this.cam.position.set(Math.sin(t * .23) * .5, 4.4, 9); this.cam.lookAt(0, 4.6, -20) } else if (this.intro > 0) { this.intro = Math.max(0, this.intro - realDt / 1.1); const i = this.intro, e = i * i * (3 - 2 * i), p = this.cam.position, q0 = this.cam.quaternion.clone(); p.lerp(this.v.set(0, 3.2, z + 7), e); this.look.position.copy(p); this.look.lookAt(0, 3, z - 20); this.cam.quaternion.copy(q0).slerp(this.look.quaternion, e) } this.r.render(this.scene, this.cam)
+    this.far += ((bossT && g.boss!.kind !== 'horde' ? 1 : 0) - this.far) * (1 - Math.exp(-2.2 * realDt)); this.chaseK += ((g.chase && !this.stage ? 1 : 0) - this.chaseK) * (1 - Math.exp(-2 * realDt)); const ch = this.chaseK, far = this.far, ma = this.stage ? 0 : this.masse, k = this.scaleCam * (1 + ch * .12 + ma * .17), q = this.trauma ** 2 * .5, w = t * 38, z = -Math.min(g.dist, g.phase === 'win' ? Math.max(g.level.bossAt + .5, g.level.tor ? gateF - 13 : 0, g.level.tor ? 0 : g.zielF + 7) : 1e9); this.cam.fov = 55 - this.kick * 4 + (this.stage ? 0 : g.flow * 3.5); this.cam.updateProjectionMatrix()
+    this.dive += ((win && (g.boss ? g.boss.t > 1.1 : g.speed < 5) ? 1 : 0) - this.dive) * (1 - Math.exp(-1.5 * realDt)); if (!win) this.dive = 0; const dv = this.dive * this.dive * (3 - 2 * this.dive); this.cam.position.set(this.camX + Math.sin(w) * q, (15 + far * 1.2 - dv * 6.5) * k + Math.sin(w * 1.3 + 1) * q, z + (9.5 + far * 1 + ch * 2.4 + ma * 1.6 - g.flow * .8) * k); this.cam.lookAt(this.camX * .9 + Math.sin(w * .9) * q * .5, far * 1.2 + dv * 2.4, z - (5.5 + far * 3.6 - ch * 2.2 + dv * 5) * k); this.cam.rotateZ(Math.sin(w * .7) * q * .03 + this.roll); if (this.stage) { this.intro = 1; this.cam.position.set(Math.sin(t * .23) * .5, 4.4, 9); this.cam.lookAt(0, 4.6, -20) } else if (this.intro > 0) { this.intro = Math.max(0, this.intro - realDt / 1.1); const i = this.intro, e = i * i * (3 - 2 * i), p = this.cam.position, q0 = this.cam.quaternion.clone(); p.lerp(this.v.set(0, 3.2, z + 7), e); this.look.position.copy(p); this.look.lookAt(0, 3, z - 20); this.cam.quaternion.copy(q0).slerp(this.look.quaternion, e) } this.r.render(this.scene, this.cam)
   }
 
-  private dive = 0; private intro = 0; private look = new T.PerspectiveCamera()
+  private masse = 0; private dive = 0; private intro = 0; private look = new T.PerspectiveCamera()
   /** Trennmauern zwischen drei Bahnen */
-  private lanes(f: number, len: number, dist: number, age: number) {
-    const F = frames, m = this.place === 'dorf' ? F.stamm : F.mauer, up = Math.min(1, age * 2.2)
-    for (const x of [-1.75, 1.75]) for (let q = 0; q < len; q += 2.75) { const d = f + q - dist; if (d < -8 || d > 66) continue; const u = Math.max(0, Math.min(1, up * 2 - q / len)); if (u <= 0) continue; this.G.put(F.soft[0], x + .2, .02, -f - q, 1.3, 3.5, 0, .05, .02, .08, .55); this.S.put(m[0], x, 0, -f - q, .8, 1.05 * u, 0, 1, 1, 1, 1, 0, 0, 0, 1) }
-  }
   private drawAlly(g: Game) {
-    const a = g.ally!, F = frames, t = this.time, z = -a.f, won = g.phase === 'win' && g.speed < 2, hit = a.swing < .42, f = won ? F['giant-cheer'] : hit ? F['giant-hit'] : F['giant-run'], s = 1.75 * Math.min(1, .3 + a.t * 3); if (a.f > g.gateF - 1) return
-    this.G.put(F.soft[0], a.x + .3, .02, z, 3.4, 2.3, 0, .05, .03, .1, .6); this.G.hex(F.glow[0], a.x, .03, z, 6, 5, 0, 0x5fd0ff, 1, .5, 1); this.S.put(f[hit ? Math.min(f.length - 1, Math.floor(a.swing / .42 * f.length)) : Math.floor(t * 1.7 * f.length) % f.length], a.x, 0, z, s, s, 0, 1.05, 1.08, 1.12, 1, 0, Math.max(0, .8 - a.t), 0, .3)
+    const a = g.ally!, F = frames, t = this.time, z = -a.f, won = g.phase === 'win' && g.speed < 2, auf = Math.min(1, a.t / CFG.ally.rise), hit = a.swing < .5, geht = a.v > .8, f = won || auf < 1 ? F['giant-cheer'] : hit ? F['giant-hit'] : F['giant-run']; if (a.f > g.gateF - 1) return
+    const i = auf < 1 ? Math.min(f.length - 1, Math.floor(auf * f.length)) : hit ? Math.min(f.length - 1, Math.floor(a.swing / .5 * f.length)) : won || geht ? Math.floor(t * (won ? .9 : 1.25) * f.length) % f.length : 0, atem = geht ? 0 : Math.sin(t * 2.6) * .012, s = 2.15, h = hit ? Math.sin(Math.min(1, a.swing / .5) * Math.PI) * .25 : 0
+    this.G.put(F.soft[0], a.x + .35, .02, z, 4.4, 3, 0, .05, .03, .1, .7); this.G.hex(F.glow[0], a.x, .03, z, 8, 6, 0, 0x5fd0ff, 1, .45 + .4 * (1 - auf), 1); this.S.put(f[i], a.x + (auf < 1 ? Math.sin(t * 60) * .05 * (1 - auf) : 0), h, z, s * (1 - atem), s * (1 + atem) * (.72 + .28 * Math.min(1, auf * 1.6)), 0, 1.04, 1.06, 1.08, 1, 0, Math.max(0, .55 - a.t), 0, .3)
+    if (geht && Math.sin(t * 1.25 * 12.56) > .93) this.fx.dust(a.x, z, 2, 3, .7); if (Math.random() < .12) this.fx.embers(a.x + rand(-1, 1), rand(1, 3), z, 1, .3, 0x9fe8ff)
   }
   private drawCart(g: Game) {
     const c = g.cart!, F = frames, t = this.time, f = g.dist + g.rz + 1.1, z = -f, w = 2.2, k = c.hp / c.max; this.G.put(F.soft[0], g.x + .2, .02, z, 3.4, 2.2, 0, .05, .02, .08, .6)
@@ -237,11 +297,10 @@ export class View {
     } else if (h.type === 'pit') {
       const l = h.amp, m = z - l / 2, long = l > 8, rim = this.place === 'friedhof' ? 0x74788a : 0x5a4030; G.hex(F.white[0], h.x, .016, m, h.w + .36, l + .36, 0, rim, 1, 1); for (let q = 0, n = Math.ceil(l / 4); q < n; q++) G.hex(F.white[0], h.x, .018, z - (q + .5) * l / n, h.w, l / n + (n > 1 ? .7 : 0), 0, 0x050409, 1, 1); G.hex(F.white[0], h.x, .02, z - l + .42, h.w, .84, 0, 0x33313d, 1, 1); G.hex(F.white[0], h.x, .021, z - l + .75, h.w, .2, 0, 0x55566a, 1, 1)
       if (long) { const s = Math.sign(h.x); G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .021, m, .6, l, 0, 0x2b2a36, 1, 1); G.hex(F.white[0], h.x + s * (h.w / 2 - .1), .022, m, .2, l, 0, 0x4d4e5e, 1, 1); for (let q = 1; q < l; q += 1.6) G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .023, z - q, .6, .07, 0, 0x08060c, 1, 1) } else G.hex(F.glow[0], h.x, .03, m, h.w * 1.5, l * 1.5, 0, 0x2fd08a, 1, .3 + Math.sin(t * 2.5 + h.x) * .08, 1); if (Math.random() < .06 && d < 45) this.fx.smoke(h.x + rand(-1, 1), .2, z - rand(0, Math.min(l, 40)), 1, 1.2, 0x7fc9ae, .6, .9, .28)
-    } else if (h.type === 'fork' && h.sp === 3) { this.lanes(h.f, h.amp, g.dist, 9)
     } else if (h.type === 'wall') {
-      G.put(F.soft[0], .3, .02, z - .3, 13, 3, 0, .05, .02, .08, .7); for (let i = 0; i < 4; i++) S.put(F.fence[0], (i - 1.5) * 2.65, 0, z, .62, 1.7 * (1 - h.bump * .03), Math.sin(t * 60 + i) * h.bump * .012, 1, .96, .96, 1, 0, h.bump * .16); for (const s of [-1, 1]) { const ff = F.fire, k = (t * 1.6 + s * .3 + 1) % 1; S.put(ff[Math.floor(k * ff.length * .7)], s * 5, 3.6 + k * .4, z, .3, .42, 0, 1.1, 1.1, 1, 1, .15, 0, 0, 1); S.hex(F.glow[0], s * 5, 3.6, z, 3.6, 3.6, 0, 0xff8a2a, 1, .7, 1, .9) } S.text(String(Math.max(1, Math.ceil(h.hp))), 0, 2, z, 1.8 * (1 + h.bump * .12), white, 1.8)
+      G.put(F.soft[0], .3, .02, z - .3, 32, 3, 0, .05, .02, .08, .7); for (let i = -4; i < 8; i++) S.put(F.fence[0], (i - 1.5) * 2.65, 0, z - Math.max(0, Math.abs((i - 1.5) * 2.65) - 5) * .12, .62, 1.7 * (1 - h.bump * .03), Math.sin(t * 60 + i) * h.bump * .012, 1, .96, .96, 1, 0, h.bump * .16); for (const s of [-1, 1]) { const ff = F.fire, k = (t * 1.6 + s * .3 + 1) % 1; S.put(ff[Math.floor(k * ff.length * .7)], s * 5, 3.6 + k * .4, z, .3, .42, 0, 1.1, 1.1, 1, 1, .15, 0, 0, 1); S.hex(F.glow[0], s * 5, 3.6, z, 3.6, 3.6, 0, 0xff8a2a, 1, .7, 1, .9) } S.text(String(Math.max(1, Math.ceil(h.hp))), 0, 2, z, 1.8 * (1 + h.bump * .12), white, 1.8)
     } else if (h.type === 'fork') {
-      const f = this.place === 'friedhof' ? F.mauer : F.stamm; for (let q = 1; q < h.amp; q += 2.75) { const zz = z - q, dd = d + q; if (dd < -9 || dd > 70) continue; G.put(F.soft[0], .3, .02, zz, 1.7, 3.6, 0, .05, .02, .08, .6); S.put(f[0], 0, 0, zz, 1.02, 1.02, 0, 1, 1, 1, 1, 0, 0, 0, 1) }
+      for (const x of h.sp === 3 ? [-1.75, 1.75] : [0]) { for (let q = 1; q < h.amp; q += 3) { const dd = d + q; if (dd > -9 && dd < 60) G.put(F.soft[0], x + .25, .02, z - q, 1.4, 4, 0, .05, .02, .08, .5) } S.put(F.post[0], x, 0, z + .3, .8, .8, 0, 1.05, 1.05, 1.05, 1, 0, 0, 0, 1.05); S.hex(F.glow[0], x, 2.1, z + .3, 2, 2, 0, 0xffa63a, 1, .5 * this.lamp, 1, 1.1) }
     } else if (h.type === 'sign') {
       G.hex(F.glow[0], h.x, .03, z + 1, 6, 6, 0, h.bomb ? 0xff3040 : 0x40c0ff, 1, .5, 1); G.put(F.soft[0], h.x + .2, .02, z, 1.6, 1, 0, .05, .02, .08, .6); S.put(F[h.bomb ? 'gefahr' : 'sicher'][0], h.x, 0, z, 1.35, 1.35, 0, 1.1, 1.1, 1.1, 1, 0, 0, 0, 1.1)
     } else if (h.type === 'saw') {
@@ -270,11 +329,11 @@ export class View {
   }
 
   private drawKing(g: Game, dt: number) {
-    const b = g.boss!, S = this.S, G = this.G, F = frames, t = this.time, z0 = g.zones.find(z => z.kind !== 'hex' && z.kind !== 'shot'); this.slamT = Math.min(1, this.slamT + dt * 2.2); let a = F['king-run'], i = Math.floor(t * (b.mode === 'intro' ? 1.3 : .7) * a.length) % a.length, x = b.x, f = b.f, y = 0
+    const b = g.boss!, S = this.S, G = this.G, F = frames, t = this.time, z0 = g.zones.find(z => z.kind !== 'hex' && z.kind !== 'shot'); this.slamT = Math.min(1, this.slamT + dt * 2.2); const bild = g.level.end.bild ?? 'king'; let a = F[bild + '-run'], i = Math.floor(t * (b.mode === 'intro' ? 1.3 : .7) * a.length) % a.length, x = b.x, f = b.f, y = 0
     if (b.lunge > 0) f -= Math.sin(b.lunge * Math.PI) * 13 // Sturmlauf durch die Bahn
-    if (b.mode === 'dead') { this.bossFall += dt; if (this.bossFall > 2.6) return; a = F['king-die']; i = Math.min(a.length - 1, Math.floor(this.bossFall * 7)) }
-    else if (z0) { const k = Math.min(1, z0.t / z0.dur); a = F[z0.kind === 'half' ? 'king-spin' : 'king-hit']; i = Math.min(a.length - 1, Math.floor(k * k * a.length * (z0.kind === 'half' ? 1 : .62))); y = Math.max(0, k - .75) * 2.4; x += Math.sin(t * 50) * .04 * k; if (z0.kind === 'lane') x += (z0.x - x) * k }
-    else if (this.slamT < 1 && b.lunge <= 0) { a = F['king-hit']; i = a.length - 1 } else if (b.mode === 'adds') { a = F['king-cast']; i = Math.min(a.length - 1, Math.floor(b.t * 6)) }
+    if (b.mode === 'dead') { this.bossFall += dt; if (this.bossFall > 2.6) return; a = F[bild + '-die']; i = Math.min(a.length - 1, Math.floor(this.bossFall * 7)) }
+    else if (z0) { const k = Math.min(1, z0.t / z0.dur); a = F[bild + (z0.kind === 'half' ? '-spin' : '-hit')]; i = Math.min(a.length - 1, Math.floor(k * k * a.length * (z0.kind === 'half' ? 1 : .62))); y = Math.max(0, k - .75) * 2.4; x += Math.sin(t * 50) * .04 * k; if (z0.kind === 'lane') x += (z0.x - x) * k }
+    else if (this.slamT < 1 && b.lunge <= 0) { a = F[bild + '-hit']; i = a.length - 1 } else if (['adds', 'tote', 'hexer', 'elite', 'staemme'].includes(b.mode)) { a = F[bild + '-cast']; i = Math.min(a.length - 1, Math.floor(b.t * 6)) }
     const s = 2.15, w = b.rage ? 1.12 : 1, z = -f; G.put(F.soft[0], x + .7, .02, z - .2, 6.4, 4, 0, .05, .02, .08, .75); G.hex(F.glow[0], x, .03, z, 11, 8, 0, 0xff3a14, 1, b.rage ? .7 : .35, 1)
     S.put(a[i], x, y, z, s * (1 + b.flash * .02), s, 0, w, b.rage ? .92 : 1, b.rage ? .86 : 1, b.mode === 'dead' ? Math.min(1, 2.6 - this.bossFall) : 1, 0, Math.max(0, b.flash - .5) * .5, 0, 1.4); if (b.rage && Math.random() < dt * 30) this.fx.embers(x + rand(-1.8, 1.8), rand(.5, 4), z, 1, .4, 0xff7a2a)
     if (b.lunge > .1) this.fx.dust(x, z, 2, 5, 1.2)
