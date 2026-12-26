@@ -49,7 +49,7 @@ let slowmo = 0, streakT = 0
 game.emit = (e, x, f, n, ref) => {
   const fx = view.fx; ereignis(e, game, n)
   if (e === 'kill') { if (!(String(ref) in TROOPS)) zaehle('kill') } else if (e === 'gateHit') { const p = ref as Panel, d = p.def as { max?: number }; if (d.max && n > d.max) zaehle('zugabe') } else if (e in ZIELE) zaehle(e)
-  if (e === 'kill' && ref === 'brute') snd.play('bigKill', x); else if (!(e === 'kill' && String(ref) in TROOPS)) snd.play(e, x, n)
+  if (e === 'kill' && ref === 'brute') snd.play('bigKill', x); else if (e === 'gateGood' && (ref as Panel)?.def?.op === 'mul') snd.play('gateMal', x, n); else if (!(e === 'kill' && String(ref) in TROOPS)) snd.play(e, x, n)
   switch (e) {
     case 'slash': { if (game.count > 60 && Math.random() < .55) break; const c = game.fury > 0 ? 0xffd24a : [0xe8f8ff, 0xffa040, 0xa9c4ff][n]; fx.slash(x, -f, c, ref === 'knight' ? 1.15 : 1); break }
     case 'burst': fx.burst(x, -f, game.fury > 0 ? 3 : n); view.shake(.04); break

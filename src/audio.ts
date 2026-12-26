@@ -3,7 +3,7 @@ const files = import.meta.glob('./sfx/*.mp3', { eager: true, query: '?inline', i
 const stuecke = import.meta.glob('./sfx/musik/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>
 const roh = (url: string) => { const bin = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a.buffer }
 export type Stueck = 'lager' | 'marsch' | 'gasthof' | 'schlacht'
-const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, schlacht: .46 }, TON: Record<Stueck, number> = { lager: -2, marsch: 1, gasthof: 1, schlacht: 4 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
+const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, schlacht: .46 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
 interface Opt { v?: number; rate?: number; pan?: number; at?: number; big?: boolean }
 const semi = (n: number) => 2 ** (n / 12)
 
@@ -67,8 +67,8 @@ export class Sound {
   private gate(k: string, s: number) { const t = this.ctx!.currentTime; if (t - (this.last[k] ?? -9) < s) return false; this.last[k] = t; return true }
   private bells(notes: number[], gap: number, v: number, at = 0, oct = .5) { notes.forEach((n, i) => this.s('bell', { v: v * (i === notes.length - 1 ? 1.2 : 1), rate: oct * semi(n), at: at + i * gap, big: true })) }
 
-  /** Kalimba, passend zur Tonart des laufenden Stücks */
-  private zupf(n: number, v: number, at = 0, pan = 0) { this.s('kalimba', { v, rate: semi(n + (this.mus ? TON[this.mus.k] : 0)), at, pan, big: true }) }
+  /** Leiser Plopp: jemand kommt dazu. n = Tonhöhe in Halbtönen */
+  private plopp(n: number, v: number, at = 0, pan = 0) { this.s('plopp', { v, rate: semi(n) * (1 + (Math.random() - .5) * .04), at, pan, big: true }) }
   /** Kurzer Ruf der eigenen Leute oder ein gesprochenes Wort. Höchstens alle paar Sekunden, sonst nervt es */
   private ruf(set: string, v: number, pause = 5, at = 0) { if (this.gate('ruf', pause)) this.s(set, { v, rate: set.startsWith('wort') ? 1 : 1 + (Math.random() - .5) * .08, at, big: true }) }
 
@@ -86,11 +86,11 @@ export class Sound {
       case 'lose': if (this.gate(k, .12)) this.s('kill', { v: .3, rate: .85 * r(.1), pan }); break
       case 'bossHit': if (this.gate(k, .085)) this.s('bossHit', { v: .24, rate: r(.2), pan }); break
       case 'barrelHit': case 'cartHit': if (this.gate(k, .05)) this.s('wood', { v: .32, rate: r(.2), pan }); break
-      case 'gateHit': if (this.gate(k, .06)) { const i = Math.min(12, Math.abs(n)); this.zupf([0, 2, 4, 7, 9][i % 5] + 12 * Math.floor(i / 5), .2, 0, pan) } break // jede Stufe einen Ton höher
-      case 'spawn': { const t = C.currentTime; if (t - this.climbT > .5) this.climb = 0; this.climbT = t; if (this.gate(k, .07)) this.zupf([0, 2, 4, 7, 9][this.climb++ % 5] + 12 * Math.min(1, Math.floor(this.climb / 6)), .1); break }
+      case 'gateHit': if (this.gate(k, .09)) this.plopp(Math.min(12, Math.abs(n)), .1, 0, pan); break // jede Stufe etwas höher
+      case 'spawn': { const t = C.currentTime; if (t - this.climbT > .5) this.climb = 0; this.climbT = t; if (this.gate(k, .1)) this.plopp(4 + Math.min(8, this.climb++), .05); break }
       // ── Gewinn: aufwärts, dazu ein Ruf ──
-      case 'gateGood': // weicher Schwung, dann eine aufsteigende Kalimba. Je mehr Leute dazukommen, desto länger die Tonfolge
-        this.duck(.65, .2); this.s('wupp', { v: .5, rate: r(.08), pan, big: true }); this.zupf(-12, .4, .02); (n >= 40 ? [0, 4, 7, 12, 16, 19] : n >= 10 ? [0, 4, 7, 12] : [0, 7, 12]).forEach((q, i) => this.zupf(q, .42, .03 + i * .065)); this.ruf('ruf', .5, 4, .12); break
+      case 'gateGood': this.plopp(0, .34, 0, pan); break // kleines Tor: ein Plopp
+      case 'gateMal': (n >= 40 ? [0, 2, 4, 7, 9] : n >= 10 ? [0, 3, 7] : [0, 5]).forEach((q, i) => this.plopp(q, .3, i * .085, pan)); this.ruf('ruf', .3, 6, .3); break // Multiplikator: leise Plopps nach oben, je mehr Leute, desto mehr
       case 'arrive': this.s('land', { v: .4, big: true }); this.bells([0, 7, 12], .05, .2); break
       case 'upgrade': this.duck(.6, .4); this.s('land', { v: .5, big: true }); this.s('ignite', { v: .35, big: true }); this.bells([0, 4, 7, 12, 16, 19], .07, .26, .04); break
       case 'streak': this.bells([7, 12, 16], .06, .2); this.ruf('ruf', .55, 3, .05); break
