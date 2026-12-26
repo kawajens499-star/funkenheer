@@ -155,7 +155,14 @@ function reset() {
 function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.play('los'); snd.leise(false); snd.musikstueck = ortNr() % 2 ? 'gasthof' : 'marsch'; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
 /** Vorne = das erste Level, das noch nicht geschafft ist. Startbild und „Los!“ zeigen immer darauf, ältere Level spielt man über die Karte */
 const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { save.cur = vorne(); save.stufe = 0; store() } }
-function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true; snd.leise(false); snd.musikstueck = 'lager' }
+/** Herbert sagt auf dem Startbild etwas: Sprechblase, dazu die Stimme. Reihenfolge wie h-hallo0 bis 3 */
+const HALLO = ['Tach. Ich bin der Herbert.', 'Hat jemand meinen Topf gesehen?', 'Fünf Minuten noch.', 'Riecht das hier nach Braten?']; let hallo = Math.floor(Math.random() * 4), blaseZeit = 0
+function plausch(laut: boolean) {
+  const b = document.querySelector<HTMLElement>('.blase'); if (!b) return
+  hallo = (hallo + 1) % HALLO.length; b.textContent = HALLO[hallo]; b.hidden = true; void b.offsetWidth; b.hidden = false; clearTimeout(blaseZeit); blaseZeit = window.setTimeout(() => { b.hidden = true }, 3600); if (laut) snd.play('hallo', .3, hallo)
+}
+$('#squad').addEventListener('click', e => { if ((e.target as HTMLElement).closest('.held')) { snd.unlock(); plausch(true) } })
+function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true; snd.leise(false); snd.musikstueck = 'lager'; setTimeout(() => { if (view.stage) plausch(false) }, 900) }
 /** Zwei Marschstücke wechseln sich von Ort zu Ort ab */
 const ortNr = () => Math.floor((save.cur - 1) / JE_ORT)
 // ── Aufträge ──
@@ -219,7 +226,7 @@ const stufen = (n: number) => { const m = maxStufe(n); return m ? `<button class
 function drawHome() {
   const n = save.cur, l = levelOf(n), d = done()
   $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = vorschau(l) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}</span>`).join('')
-  $('#squad').innerHTML = `<i class="kegel"></i><i class="boden"></i><button class="held" data-s="lager" aria-label="Hauptmann, zu den Truppen"><img src="${pic('held')}" alt=""></button><i class="staub"></i>`
+  $('#squad').innerHTML = `<i class="kegel"></i><i class="boden"></i><button class="held" aria-label="Herbert"><img src="${pic('held')}" alt=""></button><i class="staub"></i><p class="blase" hidden></p>`
   $('#fuss [data-s=lager]').classList.toggle('neu', canBuy() || (save.squad.length < 2 && zwei())); $('#tag').hidden = d < 2; $('#tag').classList.toggle('neu', save.tag.sieg !== heute()); $('#extra [data-s=ziele]').classList.toggle('neu', false)
 }
 const wechsle = () => { save.stufe = (save.stufe + 1) % (maxStufe(save.cur) + 1); store(); snd.play('ui') }
@@ -236,15 +243,15 @@ const stufeVon = (k: Wer) => k === 'camp' ? save.camp : save.lv[k], preis = (k: 
 const kann = (k: Wer) => { const p = preis(k); return (k === 'camp' || open(k)) && !!p && save.coins >= p }
 /** Übersicht: wer da ist und wer mitkommt. Verbessert wird auf der Seite der Truppe */
 function drawLager() {
-  const karte = (k: Wer) => { const ok = k === 'camp' || open(k), da = k !== 'camp' && save.squad.includes(k); return `<button class="wer${ok ? '' : ' zu'}${da ? ' da' : ''}${kann(k) ? ' neu' : ''}${k === 'camp' ? ' chef' : ''}" data-wer="${k}" style="--c:${FARBE[k]}"><img src="${pic(k)}" alt=""><span><b>${k === 'camp' ? 'Hauptmann' : TROOPS[k].name}</b><small>${ok ? `Stufe ${stufeVon(k)}` : `Nach Level ${TROOPS[k as TroopId].unlock}`}</small></span>${da ? '<em>dabei</em>' : ''}</button>` }
+  const karte = (k: Wer) => { const ok = k === 'camp' || open(k), da = k !== 'camp' && save.squad.includes(k); return `<button class="wer${ok ? '' : ' zu'}${da ? ' da' : ''}${kann(k) ? ' neu' : ''}${k === 'camp' ? ' chef' : ''}" data-wer="${k}" style="--c:${FARBE[k]}"><img src="${pic(k)}" alt=""><span><b>${k === 'camp' ? 'Herbert' : TROOPS[k].name}</b><small>${ok ? `Stufe ${stufeVon(k)}` : `Nach Level ${TROOPS[k as TroopId].unlock}`}</small></span>${da ? '<em>dabei</em>' : ''}</button>` }
   $('#lager .roll').innerHTML = `${zwei() ? `<p>${save.squad.length < 2 ? 'Du hast Platz für eine zweite Truppe. Tippe eine an.' : 'Zwei Truppen ziehen mit. Tippe eine an, um zu tauschen.'}</p>` : ''}<div class="werte">${(['camp', ...TROOP_IDS] as Wer[]).map(karte).join('')}</div>` + runenTeil()
 }
 function drawTrupp() {
   const k = wer, camp = k === 'camp', T = camp ? null : TROOPS[k], l = stufeVon(k), p = preis(k), da = !camp && save.squad.includes(k), auf = camp || open(k as TroopId)
   const zeile = (name: string, f: (l: number) => number, max: number, ein = '') => { const a = f(l), b = f(Math.min(META.maxLevel, l + 1)); return `<div class="wert"><span>${name}</span><b>${a}${ein}${p && b > a ? `<u>+${b - a}</u>` : ''}</b><i><s style="width:${Math.min(100, b / max * 100)}%"></s><q style="width:${Math.min(100, a / max * 100)}%"></q></i></div>` }
   const dmg = (q: TroopId) => (x: number) => Math.round(TROOPS[q].dmg * TROOPS[q].rate * 10 * (1 + META.dmgPerLevel * (x - 1))), hp = (q: TroopId) => (x: number) => Math.round(TROOPS[q].hp * 10 * (1 + META.hpPerLevel * (x - 1))), top = 1 + META.dmgPerLevel * (META.maxLevel - 1)
-  $('#trupp h1').textContent = T ? T.name : 'Hauptmann'; $('#trupp').style.setProperty('--c', FARBE[k])
-  $('#trupp .roll').innerHTML = `<div class="buehne"><img src="${pic(camp ? 'held' : k)}" alt=""></div><div class="blatt"><p class="stufe">Stufe ${l}<small> von ${META.maxLevel}</small></p><p>${T ? T.text : 'Er führt den Zug an. Je höher seine Stufe, desto mehr Leute kommen aus Toren, Fässern und Käfigen dazu.'}</p>` +
+  $('#trupp h1').textContent = T ? T.name : 'Herbert'; $('#trupp').style.setProperty('--c', FARBE[k])
+  $('#trupp .roll').innerHTML = `<div class="buehne"><img src="${pic(camp ? 'held' : k)}" alt=""></div><div class="blatt"><p class="stufe">Stufe ${l}<small> von ${META.maxLevel}</small></p><p>${T ? T.text : 'Wirt, Hauptmann und eigentlich schon im Feierabend. Auf dem Kopf der gute Kochtopf, in der Hand eine Hähnchenkeule. Je höher seine Stufe, desto mehr Leute kommen aus Toren, Fässern und Käfigen dazu.'}</p>` +
     (T ? zeile('Schaden', dmg(k as TroopId), 40 * top) + zeile('Ausdauer', hp(k as TroopId), 100 * (1 + META.hpPerLevel * (META.maxLevel - 1))) + `<ul>${T.perks.map((x, i) => `<li class="${l >= META.perkAt[i] ? 'an' : ''}"><em>${l >= META.perkAt[i] ? '<svg viewBox="0 0 24 24"><path d="M5 12.500l5 5L19.500 7"/></svg>' : META.perkAt[i]}</em>${x}</li>`).join('')}</ul>` : zeile('Mehr Leute', x => Math.round(META.campMehr * (x - 1) * 100), META.campMehr * (META.maxLevel - 1) * 100, ' %')) + '</div>'
   $('#trupp .unten').innerHTML = !auf ? `<p>Kommt nach Level ${T!.unlock} dazu.</p>` : (camp ? '' : `<button class="pick${da ? ' da' : ''}" data-pick="${k}">${da ? 'Ist dabei' : 'Mitnehmen'}</button>`) + (p ? `<button class="kauf" data-buy="${k}" ${save.coins < p ? 'disabled' : ''}>Verbessern<span>${ico('muenze')}${p}</span></button>` : '<button class="kauf" disabled>Höchste Stufe</button>')
 }

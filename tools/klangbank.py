@@ -35,7 +35,8 @@ def mix(name, *layers, drive=1.6, dur=None, peak=.9, lo=55, kb=64):
     if dur: y = y[:int(dur * SR)]
     f = min(len(y), int(.04 * SR)); y[-f:] *= np.linspace(1, 0, f); y *= peak / np.abs(y).max()
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', f'{kb}k', '-map_metadata', '-1', f'{OUT}/{name}.mp3'], input=y.astype(np.float32).tobytes(), check=True)
-for f in glob.glob(OUT + '/*.mp3'): os.remove(f)
+for f in glob.glob(OUT + '/*.mp3'):
+    if not os.path.basename(f).startswith('h-'): os.remove(f)  # h- = Herberts Stimme, siehe stimme.py
 # Pfeilsalve: Sehne schnalzt, Luft zischt
 for i, (sw, sp, th, tw) in enumerate([(8, 1.7, 7, 5), (8, 1.25, 9, 14), (9, 1.2, 7, 14), (9, 1.6, 9, 5)]):
     mix(f'shot{i}', L(f'swoosh {sw}', 0, .01, sp, lo=110, hi=4500, fade=.12), L(f'punch soft thud {th}', -4, 0, 1.05, fade=.05), L(f'thick paper twanging under tension {tw}', -6, 0, 1.2, dur=.09), drive=1.3, dur=.3)
@@ -98,6 +99,4 @@ mix('boing0', L('~bing_01_0', 0), dur=.4, drive=1, lo=100); mix('boing1', L('~bi
 for i, n in enumerate(['handleCoins', 'handleCoins2']): mix(f'geld{i}', L('~' + n, 0), dur=.6, drive=1, lo=150)
 # Plopp: eigene Leute kommen dazu. Klein, rund, ohne Höhen. Mehrere hintereinander macht das Spiel
 mix('plopp0', L('~pop', 0, 0, .8, hi=3000, dur=.25, fade=.1), dur=.25, drive=1, lo=110)
-# Gesprochen, deutsch: Los geht's, Jawohl, Ich bin bereit, Fertig, Der Feind greift an
-for n, k in dict(los=12, jawohl=10, bereit=1, fertig=14, feind=16).items(): mix('wort-' + n, L(f'~wyrmsun_german-voice_{k:03d}', 0), dur=2, drive=1.1, lo=110)
 print(sum(os.path.getsize(f) for f in glob.glob(OUT + '/*.mp3')) // 1024, 'KB', len(glob.glob(OUT + '/*.mp3')))

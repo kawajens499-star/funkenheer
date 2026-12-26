@@ -1,6 +1,6 @@
-<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Rammbock</title>@KOPF@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Heerbert</title>@KOPF@
 <style>html,body{height:100%;margin:0;background:#0e2a38;color:#fff3d8;font:18px/1.45 system-ui,sans-serif}body{display:grid;place-content:center;justify-items:center;gap:14px;padding:0 28px;text-align:center}img{width:120px;border-radius:27px}h1{font-size:38px;line-height:1;margin:0;color:#ffc42e}p{margin:0;max-width:330px}#b{width:min(300px,76vw);height:12px;border-radius:6px;background:#0a1f2b;overflow:hidden}#b i{display:block;height:100%;width:0;background:#ffc42e}button{font:700 18px system-ui,sans-serif;border:0;border-radius:16px;padding:14px 22px;background:#ffc42e;color:#4a2300}[hidden]{display:none!important}</style></head>
-<body><img src="icon-180.png" alt=""><h1>Rammbock</h1><p id="t" role="status">Einen Moment</p><div id="b" hidden><i></i></div><button id="k" hidden>Hier im Browser spielen</button>
+<body><img src="icon-180.png" alt=""><h1>Heerbert</h1><p id="t" role="status">Einen Moment</p><div id="b" hidden><i></i></div><button id="k" hidden>Hier im Browser spielen</button>
 <script>(async () => {
   const q = s => document.querySelector(s), t = q('#t'), b = q('#b'), V = '@V@', G = @G@, k = q('#k');
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
@@ -9,7 +9,7 @@
     if (!('DecompressionStream' in window)) throw Error('Dafür braucht es iOS 16.4 oder neuer.');
     // Als Symbol auf dem Home-Bildschirm hat das Spiel seinen eigenen Speicher. Darum zuerst hinzufügen, dann laden
     const da = (await caches.keys()).some(x => x.startsWith('rammbock-'));
-    if (iphone && !app && !da) { t.textContent = 'Tippe unten auf Teilen und dann auf „Zum Home-Bildschirm“. Je nach iPhone steckt Teilen hinter den drei Punkten. Danach startest du Rammbock über das Symbol, im Vollbild und mit sicherem Spielstand.'; k.hidden = false; await new Promise(r => k.onclick = r); k.hidden = true; }
+    if (iphone && !app && !da) { t.textContent = 'Tippe unten auf Teilen und dann auf „Zum Home-Bildschirm“. Je nach iPhone steckt Teilen hinter den drei Punkten. Danach startest du Heerbert über das Symbol, im Vollbild und mit sicherem Spielstand.'; k.hidden = false; await new Promise(r => k.onclick = r); k.hidden = true; }
     await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
     b.hidden = false; t.textContent = da ? 'Neue Version wird geladen' : 'Wird einmalig geladen, @M@ MB'; const r = await fetch('spiel.bin?' + V); if (!r.ok) throw Error('Das Laden hat nicht geklappt. Bitte versuch es noch einmal.');

@@ -4,7 +4,7 @@ const stuecke = import.meta.glob('./sfx/musik/*.mp3', { eager: true, query: '?in
 const roh = (url: string) => { const bin = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a.buffer }
 export type Stueck = 'lager' | 'marsch' | 'gasthof' | 'schlacht'
 const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, schlacht: .46 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
-interface Opt { v?: number; rate?: number; pan?: number; at?: number; big?: boolean }
+interface Opt { nr?: number; v?: number; rate?: number; pan?: number; at?: number; big?: boolean }
 const semi = (n: number) => 2 ** (n / 12)
 
 export class Sound {
@@ -56,7 +56,7 @@ export class Sound {
 
   private s(set: string, o: Opt = {}) {
     const C = this.ctx, names = this.sets[set]; if (!C || !names || C.state !== 'running' || (this.voices > 30 && !o.big)) return
-    let i = Math.floor(Math.random() * names.length); if (names.length > 1 && i === this.prev[set]) i = (i + 1) % names.length; this.prev[set] = i // nie zweimal dieselbe Aufnahme
+    let i = Math.floor(Math.random() * names.length); if (names.length > 1 && i === this.prev[set]) i = (i + 1) % names.length; if (o.nr !== undefined) i = o.nr % names.length; this.prev[set] = i // nie zweimal dieselbe Aufnahme
     const b = this.buf[names[i]]; if (!b) return
     const n = C.createBufferSource(), g = C.createGain(), t = C.currentTime + (o.at ?? 0); n.buffer = b; n.playbackRate.value = o.rate ?? 1; g.gain.value = o.v ?? .5
     let out: AudioNode = n.connect(g); if (o.pan && C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = Math.max(-.6, Math.min(.6, o.pan)); out = out.connect(p) }
@@ -69,8 +69,15 @@ export class Sound {
 
   /** Leiser Plopp: jemand kommt dazu. n = Tonhöhe in Halbtönen */
   private plopp(n: number, v: number, at = 0, pan = 0) { this.s('plopp', { v, rate: semi(n) * (1 + (Math.random() - .5) * .04), at, pan, big: true }) }
-  /** Kurzer Ruf der eigenen Leute oder ein gesprochenes Wort. Höchstens alle paar Sekunden, sonst nervt es */
-  private ruf(set: string, v: number, pause = 5, at = 0) { if (this.gate('ruf', pause)) this.s(set, { v, rate: set.startsWith('wort') ? 1 : 1 + (Math.random() - .5) * .08, at, big: true }) }
+  /** Kurzer Ruf der eigenen Leute. Höchstens alle paar Sekunden, sonst nervt es */
+  private ruf(set: string, v: number, pause = 5, at = 0) { if (this.gate('ruf', pause)) this.s(set, { v, rate: 1 + (Math.random() - .5) * .08, at, big: true }) }
+
+  /** Herbert nuschelt etwas. pause = so lange muss er vorher still gewesen sein */
+  private herbert(was: string, pause: number, at = 0, nr?: number) {
+    if (!this.gate('herbert', pause)) return
+    this.last.ruf = this.ctx!.currentTime + at + .5; const m = this.musik.gain, t = this.ctx!.currentTime + at, laut = m.value; m.setTargetAtTime(laut * .55, t, .08); m.setTargetAtTime(laut, t + 1.8, .3) // Musik und Rufe machen ihm Platz
+    this.s('h-' + was, { v: .85, at, big: true, nr })
+  }
 
   play(k: string, x = 0, n = 0) {
     const C = this.ctx; if (!C || this.muted) return
@@ -90,7 +97,7 @@ export class Sound {
       case 'spawn': { const t = C.currentTime; if (t - this.climbT > .5) this.climb = 0; this.climbT = t; if (this.gate(k, .1)) this.plopp(4 + Math.min(8, this.climb++), .05); break }
       // ── Gewinn: aufwärts, dazu ein Ruf ──
       case 'gateGood': this.plopp(0, .34, 0, pan); break // kleines Tor: ein Plopp
-      case 'gateMal': (n >= 40 ? [0, 2, 4, 7, 9] : n >= 10 ? [0, 3, 7] : [0, 5]).forEach((q, i) => this.plopp(q, .3, i * .085, pan)); this.ruf('ruf', .3, 6, .3); break // Multiplikator: leise Plopps nach oben, je mehr Leute, desto mehr
+      case 'gateMal': (n >= 40 ? [0, 2, 4, 7, 9] : n >= 10 ? [0, 3, 7] : [0, 5]).forEach((q, i) => this.plopp(q, .3, i * .085, pan)); if (n >= 4 && Math.random() < .4) this.herbert('mehr', 11, .35); else this.ruf('ruf', .3, 6, .3); break // Multiplikator: leise Plopps nach oben, je mehr Leute, desto mehr
       case 'arrive': this.s('land', { v: .4, big: true }); this.bells([0, 7, 12], .05, .2); break
       case 'upgrade': this.duck(.6, .4); this.s('land', { v: .5, big: true }); this.s('ignite', { v: .35, big: true }); this.bells([0, 4, 7, 12, 16, 19], .07, .26, .04); break
       case 'streak': this.bells([7, 12, 16], .06, .2); this.ruf('ruf', .55, 3, .05); break
@@ -99,7 +106,7 @@ export class Sound {
       case 'schild': this.duck(.6, .2); this.s('clang', { v: .5, big: true }); this.s('boing', { v: .4, big: true }); break
       case 'herz': this.duck(.4, .7); this.s('ignite', { v: .5, big: true }); this.bells([0, 4, 7, 12, 16, 19], .08, .3, .05); this.ruf('jubel', .5, 0, .3); break
       case 'ruf': this.ruf('ruf', .7, 0); this.s('land', { v: .35, at: .1, big: true }); break
-      case 'buy': this.s('geld', { v: .6, big: true }); this.bells([0, 7, 12], .07, .24, .06); this.ruf('wort-jawohl', .55, 4, .3); break
+      case 'buy': this.s('geld', { v: .6, big: true }); this.bells([0, 7, 12], .07, .24, .06); this.herbert('kauf', 4, .3); break
       // ── Holz, Stein, Pulver ──
       case 'barrelBreak': this.duck(.6, .2); this.s('boom', { v: .6, rate: 1.05 * r(.1), pan, big: true }); this.s('fly', { v: .35, at: .25, big: true }); break
       case 'bomb': case 'cartDead': this.duck(.45, .3); this.s('blast', { v: .7, rate: 1.05 * r(.14), pan, big: true }); this.s('ignite', { v: .3, at: .04, rate: r(.2), pan, big: true }); break
@@ -117,10 +124,10 @@ export class Sound {
       case 'allyHit': if (this.gate(k, .25)) this.s('slam', { v: .32, rate: 1.1 * r(.12), pan, big: true }); break
       case 'gateOpen': this.s('wood', { v: .5, rate: .7, big: true }); this.s('slam', { v: .35, at: .75, big: true }); break
       // ── Gegner: kleine Kerle quieken, große brummeln ──
-      case 'wave': this.duck(.6, .3); this.s('horde', { v: .55, rate: r(.08), big: true }); break
+      case 'wave': this.duck(.6, .3); this.s('horde', { v: .55, rate: r(.08), big: true }); if (Math.random() < .6) this.herbert('feind', 14, .8); break
       case 'chase': this.duck(.5, .5); this.s('horde', { v: .6, rate: .96, big: true }); this.s('hex', { v: .3, at: .25, big: true }); break
       case 'chaseBite': if (this.gate(k, .45)) { this.s('hex', { v: .28, rate: 1.1 * r(.1), big: true }); this.s('quiek', { v: .25, rate: r(.3) }) } break
-      case 'guardIn': this.duck(.5, .5); this.s('troll', { v: .65, big: true }); this.s('slam', { v: .4, at: .1, big: true }); this.ruf('wort-feind', .6, 6, .8); break
+      case 'guardIn': this.duck(.5, .5); this.s('troll', { v: .65, big: true }); this.s('slam', { v: .4, at: .1, big: true }); this.herbert('boss', 6, 1); break
       case 'guardHit': this.duck(.5, .3); this.s('slam', { v: .6, big: true }); this.s('boing', { v: .35, at: .04, big: true }); break
       case 'guardDead': this.duck(.5, .4); this.s('troll', { v: .5, rate: 1.15, big: true }); this.s('boom', { v: .6, big: true }); this.ruf('jubel', .45, 1, .35); break
       case 'holdIn': case 'fleeIn': this.duck(.6, .4); this.s('horde', { v: .55, big: true }); this.s('slam', { v: .35, big: true }); break
@@ -129,7 +136,7 @@ export class Sound {
       case 'bigKill': this.s('kill', { v: .5, rate: .8, big: true }); this.s('troll', { v: .4, rate: 1.2, big: true }); this.s('boom', { v: .3, rate: 1.1, big: true }); break
       case 'fallIn': if (this.gate(k, .3)) this.s('quiek', { v: .3, rate: .9 * r(.15), pan, big: true }); break
       // ── Boss ──
-      case 'bossIn': this.duck(.6, .5); for (let i = 0; i < 4; i++) this.s('slam', { v: .22 + i * .07, rate: 1.15, at: i * .42, big: true }); break
+      case 'bossIn': this.duck(.6, .5); for (let i = 0; i < 4; i++) this.s('slam', { v: .22 + i * .07, rate: 1.15, at: i * .42, big: true }); this.herbert('boss', 3, 1.9); break
       case 'roar': this.duck(.5, .5); this.s('troll', { v: .7, rate: n ? .94 : 1, big: true }); break
       case 'slam': case 'lane': case 'half': this.duck(.5, .25); this.s('slam', { v: .65, big: true }); if (k === 'half') this.s('erupt', { v: .45, at: .03, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
       case 'bossDead': this.duck(.4, .9); this.s('troll', { v: .6, rate: 1.1, big: true }); for (let i = 0; i < 4; i++) this.s('boom', { v: .4, rate: 1 + i * .06, at: .1 + i * .2, big: true }); this.s('crack', { v: .5, at: .7, big: true }); this.ruf('jubel', .65, 0, 1); break
@@ -139,10 +146,11 @@ export class Sound {
       case 'sternWeg': this.s('kichern', { v: .4, big: true }); break // ein Gegner kichert, wenn ein Stern weg ist
       case 'ui': this.s('wood', { v: .28, rate: 1.5, big: true }); break
       case 'no': this.s('wood', { v: .3, rate: .8, big: true }); break
-      case 'los': this.ruf('wort-los', .75, 0); this.s('ruf', { v: .4, at: .55, big: true }); break
-      case 'bereit': this.ruf('wort-bereit', .6, 2.5); break
-      case 'win': this.ruf('jubel', .7, 0, .2); this.bells([0, 0, 0, 5, 4, 5, 7, 12], .15, .26, .9); break
-      case 'defeat': this.duck(.4, .6); this.s('boing', { v: .5, rate: .9, big: true }); this.bells([7, 5, 4, 0], .17, .2, .15, .5); break
+      case 'los': this.herbert('los', 0, .1); break
+      case 'bereit': this.herbert('kauf', 2.5); break
+      case 'hallo': this.herbert('hallo', x, 0, n); break
+      case 'win': this.ruf('jubel', .7, 0, .2); this.herbert('sieg', 0, 2.2); this.bells([0, 0, 0, 5, 4, 5, 7, 12], .15, .26, .9); break
+      case 'defeat': this.duck(.4, .6); this.s('boing', { v: .5, rate: .9, big: true }); this.bells([7, 5, 4, 0], .17, .2, .15, .5); this.herbert('aus', 0, .9); break
     }
   }
 }

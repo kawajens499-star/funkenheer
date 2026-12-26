@@ -55,7 +55,7 @@ export function geteilt() { const a = alle(); try { localStorage.setItem(RAUS, S
 export async function packen(stand: unknown): Promise<string> {
   const roh = new TextEncoder().encode(JSON.stringify({ stand, bild: [innerWidth, innerHeight, devicePixelRatio], tempo: CFG.run.speed, q: +(localStorage.getItem('funkenheer.q') ?? 1), laeufe: neue(), taten: JSON.parse(localStorage.getItem(AKT) ?? '[]') }))
   const z = new Uint8Array(await new Response(new Blob([roh]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); let s = ''; for (const x of z) s += String.fromCharCode(x)
-  return `Rammbock Spieldaten\nRB1:${btoa(s)}:ENDE`
+  return `Heerbert Spieldaten\nRB1:${btoa(s)}:ENDE`
 }
 /** Teilen-Menü der App, sonst des Browsers, sonst Zwischenablage. Liefert, was geklappt hat */
 export async function teilen(text: string): Promise<'geteilt' | 'kopiert' | ''> {

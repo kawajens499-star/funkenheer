@@ -1,4 +1,4 @@
-# Rammbock
+# Heerbert
 
 Mittelalterlicher Armee-Runner fürs Handy im Hochformat. Three.js, TypeScript, Vite. Der frühere Name Funkenheer steckt noch in Repo- und Paketnamen, daran hängen Spielstand und Updates.
 

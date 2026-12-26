@@ -16,22 +16,55 @@ def archer():
     q, _ = load(find('quiver.gltf')); r = [x for x in q if x.parent is None][0]; attach(r, arm, 'chest', (.05, .1, -.5), (0, 0, -32), 1.15)
     cr = mat('creme', 0xfff0cf, .8); t = mesh_obj('torus', cr, major_radius=.43, minor_radius=.085, major_segments=24, minor_segments=8); attach(t, arm, 'chest', (0, .37, 0), (90, 0, 0))
     return arm, a, o
+def herbert():
+    """Herbert, der Hauptmann: Wirt mit Schnurrbart, Bäuchlein und Kochtopf auf dem Kopf. Knochen: y = hoch, z = nach vorn"""
+    o, a = load(find('Barbarian.glb')); arm = rig(o); hide(o, ['Mug', '1H_Axe', '1H_Axe_Offhand', '2H_Axe', 'Barbarian_Round_Shield', 'Barbarian_Hat', 'Barbarian_Cape'])
+    recolor(o, frm=.57, to=.50, width=.09, sat=1.9, val=1.15)
+    haut, haar = mat('haut', 0xf4a878, .55), mat('haar', 0x7a3f1c, .5, col2=0xa8602c, noise=.15, noise_scale=5); kupfer, dunkel = mat('kupfer', 0xcc6a30, .22, metal=.85, col2=0xdc803c, noise=.03, noise_scale=3), mat('kupfer2', 0x8a3c18, .35, metal=.8)
+    leinen, hemd, led, rot = mat('leinen', 0xf6ead0, .9, col2=0xe6d4b0, noise=.04, noise_scale=7), mat('hemd', 0x1f8a94, .8, col2=0x2a9ca4, noise=.08, noise_scale=8), mat('leder', 0x6a3a1e, .6), mat('backe', 0xf08a72, .6)
+    gold = mat('gold', 0xffc23a, .3, metal=.8); holz = mat('holz', 0x8a5a34, .6, col2=0x6b4128, noise=.2)
+    # Bart ab: graue Stellen am Kinn werden Haut, die Augenbrauen bekommen die Haarfarbe
+    kopf = [x for x in o if 'Head' in x.name][0]; me = kopf.data; img = [q.image for q in kopf.material_slots[0].material.node_tree.nodes if q.type == 'TEX_IMAGE'][0]; W, H = img.size; px = list(img.pixels); nase = mat('nase', 0xee8f70, .5); [me.materials.append(m) for m in (haut, haar, nase)]
+    for p in me.polygons:
+        u = sum((me.uv_layers.active.data[l].uv for l in p.loop_indices), Vector((0, 0))) / len(p.loop_indices); i = (int(u.y % 1 * H) * W + int(u.x % 1 * W)) * 4; r, g, b = px[i:i + 3]
+        if max(r, g, b) > .25: p.material_index = 1 if r - b > .16 or p.center.z < 1.66 else 2
+        if abs(p.center.x) < .145 and p.center.y < -.42 and 1.43 < p.center.z < 1.66: p.material_index = 3
+    for i in {i for p in me.polygons if p.material_index == 2 for i in p.vertices}: v = me.vertices[i].co; v.z += (.20 - abs(v.x)) * .42 + .015 # Brauen innen hoch: gutmütig statt grimmig
+    for v in me.vertices:
+        if v.co.z < 1.42 and v.co.y < -.30: v.co.y = -.30 + (v.co.y + .30) * .15 # Kinnbart eindrücken
+    for x in o: # Hände: Haut statt Handschuh
+        if 'Arm' in x.name:
+            x.data.materials.append(haut)
+            for p in x.data.polygons:
+                if abs(p.center.x) > .74: p.material_index = len(x.data.materials) - 1
+    def ball(m, p, r, sc=(1, 1, 1), bone='head'): q = mesh_obj('uv_sphere', m, segments=64 if r > .3 else 24, ring_count=40 if r > .3 else 14, radius=r); attach(q, arm, bone, p); q.scale = sc; return q
+    def ring(m, R, r, p, bone='head', rot=(90, 0, 0), sc=(1, 1, 1)): q = mesh_obj('torus', m, major_radius=R, minor_radius=r, major_segments=40, minor_segments=10); attach(q, arm, bone, p, rot); q.scale = sc; return q
+    def rohr(m, pts, rad, bone='head'): q = tube(pts, rad, m); attach(q, arm, bone); return q
+    ball(haut, (0, .08, .19), .38, (1.08, .66, .87)); ball(haut, (0, -.08, .20), .27, (1.15, .55, .85)) # Kinn und Doppelkinn
+    for s in (-1, 1):
+        ball(rot, (s * .30, .235, .335), .10, (1, .8, .6)); ball(haut, (s * .20, .445, .395), .085, (1.1, .58, .78)) # rote Backen, schwere Lider
+        rohr(haar, [(s * .02, .215, .50), (s * .15, .17, .53), (s * .32, .10, .48), (s * .45, .15, .40), (s * .47, .27, .36)], [.085, .125, .11, .06, .012]) # Schnurrbart
+        for q, r in (((s * .47, .44, -.10), .13), ((s * .44, .33, -.22), .13), ((s * .30, .28, -.36), .14)): ball(haar, q, r)
+    ball(haar, (0, .27, -.41), .16, (1.3, 1, .8))
+    # Kochtopf, leicht in den Nacken geschoben
+    k = 9; to = mesh_obj('cylinder', kupfer, vertices=48, radius=.53, depth=.44); attach(to, arm, 'head', (0, .82, -.05), (90 - k, 0, 0)); bv = to.modifiers.new('b', 'BEVEL'); bv.width = .07; bv.segments = 4; bv.limit_method = 'ANGLE'
+    def am(q, loc, rot=(0, 0, 0)): q.parent = to; q.location = loc; q.rotation_euler = [math.radians(v) for v in rot]; return q
+    am(mesh_obj('torus', dunkel, major_radius=.54, minor_radius=.045, major_segments=48, minor_segments=10), (0, 0, .20)); am(mesh_obj('torus', dunkel, major_radius=.40, minor_radius=.014, major_segments=48, minor_segments=8), (0, 0, -.222))
+    for s in (-1, 1): am(mesh_obj('torus', dunkel, major_radius=.12, minor_radius=.036, major_segments=24, minor_segments=10), (s * .58, 0, .06))
+    bpy.context.view_layer.update()
+    # Bäuchlein mit Schürze, hinten eine Schleife
+    ball(hemd, (0, -.17, .10), .50, (1.10, .86, .98), 'chest'); ball(leinen, (0, -.20, .285), .37, (.92, 1.1, .94), 'chest'); ring(leinen, .50, .034, (0, -.14, .08), 'chest', sc=(1.09, .97, 1)); ring(leinen, .27, .035, (0, .24, .10), 'chest', (68, 0, 0))
+    for s in (-1, 1): ball(leinen, (s * .13, -.12, -.44), .12, (1.15, .75, .5), 'chest'); rohr(leinen, [(s * .02, -.14, -.45), (s * .08, -.30, -.50), (s * .13, -.46, -.47)], [.03, .045, .04], 'chest')
+    ball(leinen, (0, -.13, -.47), .06, bone='chest'); ball(dunkel, (.0, -.12, .635), .045, (1, .8, .3), 'chest')
+    return arm, a, o, dict(ball=ball, ring=ring, rohr=rohr, gold=gold, holz=holz, leder=led)
+def keule(ziel=None):
+    """Hähnchenkeule als Waffe, Griff im Ursprung, zeigt nach +z"""
+    br, kn = mat('braten', 0x9a4c18, .35, col2=0xc87828, noise=.25, noise_scale=5), mat('knochen', 0xfff2dc, .5); g = tube([(0, 0, -.2), (0, 0, .6)], [.06, .06], kn); f = tube([(0, 0, .34), (0, 0, .5), (0, 0, .74), (0, 0, .98), (0, 0, 1.1)], [.06, .17, .29, .25, .05], br); f.parent = g
+    for s in (-1, 1): q = mesh_obj('uv_sphere', kn, segments=16, ring_count=10, radius=.075); q.parent = g; q.location = (s * .055, 0, -.23)
+    return g
 def captain():
-    o, a = load(find('Mage.glb')); arm = rig(o); hide(o, ['1H_Wand', 'Spellbook', 'Spellbook_open', '2H_Staff'])
-    hide(o, ['Mage_Hat'])
-    o2 = [x for x in o if x.name.startswith('Mage')]
-    recolor(o2, frm=.66, to=.125, width=.12, sat=2.1, val=2.0); recolor(o2, frm=.93, to=.515, width=.09, sat=1.15, val=1.25)
-    w, g = mat('stab', 0x6b4128, .6), mat('gold', 0xffc23a, .3, metal=.8); st = tube([(0, 0, -1.1), (0, 0, .3), (0, 0, 1.9)], [.05, .05, .055], w); attach(st, arm, 'chest', (-.80, -.1, .18), (-90, 0, 10))
-    hr = mat('haar', 0xb8381a, .42, col2=0xe8622a, noise=.12, noise_scale=3); hd = [x for x in o if 'Head' in x.name][0]; bb = [Vector(c) for c in hd.bound_box]; print('Kopf', [round(v, 2) for v in (*bb[0], *bb[6])])
-    k = mesh_obj('uv_sphere', hr, segments=28, ring_count=16, radius=.6); attach(k, arm, 'head', (0, .5, -.1)); k.scale = (1.03, .98, 1.0)
-    for q in [((0, .75, -.6), (.05, .55, -1.0), (.0, .0, -1.05), (.1, -.55, -.8)), ((.2, .5, -.6), (.32, .2, -.85), (.25, -.3, -.75), (.3, -.5, -.7)), ((-.2, .5, -.6), (-.3, .2, -.85), (-.22, -.3, -.78), (-.2, -.6, -.7))]: t = tube(q, [.2, .24, .19, .03], hr); attach(t, arm, 'head')
-    R = .56; rub, saph, pz = mat('rubin', 0xd0142c, .1, .5), mat('saphir', 0x18a0c8, .1, .5), mat('pelz', 0xf4e8d4, .95, col2=0xd8c4a4, noise=.6, noise_scale=9)
-    for r, q, y in [(R, .055, .70), (R + .01, .036, .84)]: t = mesh_obj('torus', g, major_radius=r, minor_radius=q, major_segments=36, minor_segments=10); attach(t, arm, 'head', (0, y, -.09), (90, 0, 0))
-    for i in range(8):
-        w8 = i / 8 * 6.283; x, z = math.sin(w8), math.cos(w8); c = mesh_obj('cone', g, vertices=14, radius1=.12, radius2=.015, depth=.36); attach(c, arm, 'head', (x * R, 1.0, -.09 + z * R), (-90, 0, 0)); c = mesh_obj('uv_sphere', g, segments=12, ring_count=8, radius=.055); attach(c, arm, 'head', (x * R, 1.19, -.09 + z * R))
-        c = mesh_obj('uv_sphere', rub if i % 2 == 0 else saph, segments=12, ring_count=8, radius=.075); attach(c, arm, 'head', (x * R * 1.08, .77, -.09 + z * R * 1.08))
-    for i in range(16): w8 = i / 16 * 6.283; c = mesh_obj('ico_sphere', pz, subdivisions=2, radius=.15); attach(c, arm, 'chest', (math.sin(w8) * .47, .22, math.cos(w8) * .40 - .04))
-    for sd in (-1, 1): c = mesh_obj('uv_sphere', g, segments=18, ring_count=12, radius=.23); attach(c, arm, 'chest', (sd * .52, .12, 0)); c.scale = (1, .8, 1.1)
+    arm, a, o, t = herbert(); g = t['gold']; attach(keule(), arm, 'handslot.r', (0, 0, 0), (0, 0, 0), .95)
+    st = tube([(0, 0, -1.1), (0, 0, .3), (0, 0, 1.9)], [.05, .05, .055], t['holz']); attach(st, arm, 'chest', (-.80, -.1, .18), (-90, 0, 10))
     hk = tube([(0, 0, 1.85), (0, -.05, 2.2), (0, -.45, 2.2), (0, -.5, 1.95)], [.05, .05, .045, .03], g); hk.parent = st
     for z, r1, h in [(1.92, .2, .16), (1.36, .22, .08)]: c = mesh_obj('cone', g, vertices=6, radius1=r1, radius2=.06 if h > .1 else r1, depth=h); c.parent = st; c.location = (0, -.5, z)
     l = mesh_obj('cylinder', mat('licht', 0xffb52e, .5, 9), vertices=6, radius=.15, depth=.42); l.parent = st; l.location = (0, -.5, 1.62)
