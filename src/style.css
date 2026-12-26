@@ -15,7 +15,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:ro
 #bn{display:block;font-weight:400;font-size:24px;line-height:1;margin-bottom:6px;text-shadow:0 1px 10px #231018,0 0 2px var(--ink)}#boss>div{height:16px;border-radius:9px;overflow:hidden;background:#0e2a38d0;position:relative}#boss>div>*{position:absolute;inset:0;transform-origin:0 50%}#bl{background:#ffd9c2;transition:transform .5s .1s}#bh{background:var(--red)}
 .float{position:absolute;left:0;top:0;font-size:28px;white-space:nowrap;opacity:0}
 #hurt{position:absolute;inset:0;box-shadow:inset 0 0 90px 24px var(--red);opacity:0}#vig,#flash{position:absolute;inset:0}#flash{opacity:0;will-change:opacity}#vig{background:linear-gradient(#23101855,#0000 16%)}
-#pause{position:absolute;top:calc(28px + var(--sat));right:8px;width:52px;height:52px;padding:14px;pointer-events:auto;filter:drop-shadow(0 1px 4px #231018)}#pause svg{stroke-width:4.5}body:has(#menu.on,.seite.on,#end.on,#runes.on) #pause,body:has(#menu.on,.seite.on) :is(#count,#top){display:none}
+#nochmal{right:62px!important}:is(#pause,#nochmal){position:absolute;top:calc(28px + var(--sat));right:8px;width:52px;height:52px;padding:14px;pointer-events:auto;filter:drop-shadow(0 1px 4px #231018)}:is(#pause,#nochmal) svg{stroke-width:4.5}body:has(#menu.on,.seite.on,#end.on,#runes.on) :is(#pause,#nochmal),body:has(#menu.on,.seite.on) :is(#count,#top){display:none}
 #fps{position:absolute;left:10px;bottom:calc(8px + var(--sab));font-size:15px;background:#231018cc;padding:2px 8px}
 #load{position:fixed;inset:0;display:grid;place-items:center;font:46px Logo;background:#0e2a38}
 
@@ -66,3 +66,5 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:ro
 
 #urteil{display:flex;gap:8px;justify-content:center;margin-top:12px}#urteil button{height:44px;padding:0 13px;border-radius:14px;background:#17455ab0;font-size:16px}#urteil .an{background:var(--gelb);color:#4a2712}#chips .ru{display:flex;align-items:center;gap:5px}#chips .ru img{height:30px;width:30px;margin:-5px 0 -5px -6px}
 #efuss .los{font-size:clamp(24px,7.4vw,36px);padding:0 6px}
+
+#hauch{position:fixed;inset:0;pointer-events:none;background:radial-gradient(130% 85% at 50% 46%,#0000 58%,#1a102052 100%),linear-gradient(#ffe2b01c,#ffd9a000 38%)}

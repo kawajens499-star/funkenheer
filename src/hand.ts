@@ -92,10 +92,21 @@ const b = (k: string, g: number, d = .6, s = 1): Beat => ({ k, g, d, s }), f = (
 /** Nummern: 1 bis 60 Feldzug (feldzug.ts), 111 bis 140 Tagesschlachten */
 export const bau = (n: number): Hand => n > 100 ? tagwerk(n - 100) : zeile(n)
 export const marks: [string, number][] = [] // Anfang jedes Schritts, nur für die Prüfung
+/** Jedes Level beginnt mit ein oder zwei Leuten und wächst in den ersten Sekunden auf T, jedes Mal etwas anders. Nur zwei Sonderlevel ziehen gleich mit einem Heer los */
+function auftakt(c: Ctx, nr: number, st: number, T: number) {
+  const s = c.s, add = (n: number): PanelDef => ({ op: 'add', n: Math.max(1, Math.round(n)) }), mal = (n: number): PanelDef => ({ op: 'mul', n }); c.s = nr % 2 ? 1 : -1; let l = 0
+  if (T >= 40) { pair(c, add(1), add(T / 9 - st)); c.s *= -1; pair(c, mal(2), mal(3), c.at + 13); c.s *= -1; pair(c, mal(2), mal(3), c.at + 26, 1.3); l = 38 }
+  else if (nr % 4 === 1) { pair(c, add(1), add(Math.max(3, T / 2 - st))); c.s *= -1; pair(c, add(2), mal(2), c.at + 13); l = 25 }
+  else if (nr % 4 === 3 && T >= 11) { pair(c, add(1), add(T / 4 - st)); c.s *= -1; pair(c, add(1), mal(2), c.at + 12); c.s *= -1; pair(c, add(2), mal(2), c.at + 24, 1.3); l = 36 }
+  else if (nr % 4 === 2) { for (let i = 0; i < 6; i++) banner(c, c.at + i * 4.5, 3.3 * c.s * Math.cos(i * .63), Math.max(1, (T - st) / 6), 1); l = 34 }
+  else { for (let i = 0; i < 3; i++) banner(c, c.at + i * 13, (i % 2 ? -3.2 : 3.2) * c.s, Math.max(2, (T - st) / 3), 2); l = 38 }
+  c.s = s; c.at += l
+}
 /** plan = gemessene Armeegröße am Anfang jedes Schritts (tools/messen.ts) */
 export function handmade(H: Hand, scale = 1, plan: number[] = (gemessen as Record<string, number[]>)[H.n] ?? []): Level {
   const hard = H.hard * scale
-  const nr = H.n, tag = nr > 100, n = tag ? 7 : grad(nr), power = tag ? 1.55 : 1 + .115 * (typLv(nr) - 1), ort = tag ? null : ortVon(nr), tor = tag || nr % 10 === 0, st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(nr * 131), ev: [], power, place: H.place, wache: ort?.waechter }, names: string[] = []; marks.length = 0; const soll: [number, number][] = []
+  const nr = H.n, tag = nr > 100, n = tag ? 7 : grad(nr), power = tag ? 1.55 : 1 + .115 * (typLv(nr) - 1), ort = tag ? null : ortVon(nr), tor = tag || nr % 10 === 0, st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(nr * 131), ev: [], power, place: H.place, wache: ort?.waechter }, names: string[] = []; marks.length = 0; const soll: [number, number][] = [], los = st >= 100 ? st : 1 + nr % 2
+  if (los < st) { const v = c.at; c.at = 20; soll.push([0, 1]); auftakt(c, nr, los, st); c.at += Math.max(0, v - 18) }
   for (const [i, q] of H.beats.entries()) {
     if (plan[i]) c.E = Math.max(1.5, plan[i])
     c.d = q.d * hard; c.s = q.s ?? 1; c.g = q.g ? Math.max(4, Math.min((q.g - c.E) * 1.2, c.E * 1.6 + 8)) : c.E * .15; const run = MORE[q.k] ?? CHUNKS[q.k].run; if (q.k === 'zweifass') c.W = 2
@@ -103,7 +114,7 @@ export function handmade(H: Hand, scale = 1, plan: number[] = (gemessen as Recor
   }
   if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .62 * H.hard * (scale > 1 ? 1 + (scale - 1) * .35 : scale); c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c)
   const M = plan.length > H.beats.length ? plan[H.beats.length] * .8 : H.beats.reduce((m, q) => Math.max(m, q.g ?? 0), 0) * .62, B = tor && ort?.boss && H.end === 'king' ? ort.boss : {}
-  return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: st, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 40 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
+  return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: los, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 40 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
 }
 
 // ── Tagesschlachten: Level 111 bis 140 ── jedes hat eine eigene Lage und eigene Schritte aus allen Bausteinen. Größen und Härten sind vorab gemessen (plan.json, haerte.json)

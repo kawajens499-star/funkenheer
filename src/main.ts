@@ -1,7 +1,7 @@
 import './style.css'
 declare const __V__: number // Versionsnummer aus app/version.json, eingesetzt beim Bauen
 import { CFG, META, RUNES, RUNEN_AB, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
-import { FELD, levelFor, zaeher } from './hand.ts'
+import { FELD, bau, levelFor, zaeher } from './hand.ts'
 import { ANZAHL, JE_ORT, ORTE, ortVon } from './feldzug.ts'
 import { ZIELE, fuellen, type Ziel } from './ziele.ts'
 import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen, urteil } from './protokoll.ts'
@@ -134,7 +134,7 @@ const lauf = (): Level => tagLauf ? { ...levelFor(tagLevel(), done() > 30 ? 2 : 
 const mitN = () => !tagLauf && save.mit.n === save.cur ? save.mit.k : 0
 const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.map(r => [r, 1])) })
 function reset() {
-  paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur), L = { ...L0, start: L0.start + mitN() }
+  paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur), L = { ...L0, mit: mitN() }
   game.reset(L, meta); view.squad = save.squad; view.reset(); view.setMood(L.mood, L.bossAt, L.tor); view.strecke(L); void view.setPlace(L.place ?? 'damm'); ended = false; endTimer = 0; slowmo = freeze = 0; shown = game.count; hurtV = 0; lostSum = 0; drag = null; gross = 0
   for (const f of floats) f.t = 9
   for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.mood = 'off'
@@ -159,7 +159,7 @@ function finish() {
   save.coins += coins; if (tagLauf) { if (save.tag.d !== heute()) { save.tag.d = heute(); save.tag.best = 0 } if (win) { save.tag.best = Math.max(save.tag.best, game.count); save.tag.sieg = heute() } }
   else if (win) {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
-    save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(levelOf(n + 1, 0).start * .35)) } : { n: 0, k: 0 }
+    save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
     if (first) { save.cur = n + 1; save.stufe = 0; if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) save.neu.push(k); for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
@@ -218,7 +218,7 @@ function drawLager() {
   const two = zwei(), kauf = (k: string, l: number, list: number[], t: string) => { const p = price(l, list); return p ? `<button class="kauf" data-buy="${k}" ${save.coins < p ? 'disabled' : ''}>${t}${ico('muenze')}${p}</button>` : '<button class="kauf" disabled>Voll</button>' }, pips = (l: number) => `<div class="st">${Array.from({ length: META.maxLevel }, (_, i) => `<i class="${i < l ? 'y' : ''}"></i>`).join('')}</div>`
   $('#lager .roll').innerHTML = `<p>${two ? 'Zwei Truppen ziehen mit dir in die Schlacht.' : 'Eine Truppe zieht mit. Ab dem ersten Sieg sind es zwei.'}</p>` + TROOP_IDS.map(k => { const T = TROOPS[k], ok = open(k), l = save.lv[k], da = save.squad.includes(k), nx = T.perks.map((x, i) => [x, META.perkAt[i]] as const).find(x => l < x[1])
     return `<section class="trupp${ok ? '' : ' zu'}${da ? ' da' : ''}" style="--c:${FARBE[k]}"><img src="${pic(k)}" alt=""><div><h1>${T.name}</h1>${ok ? pips(l) : ''}<p>${ok ? T.text + (nx ? ` Stufe ${nx[1]}: ${nx[0]}.` : '') : `Kommt nach Level ${T.unlock} dazu.`}</p>${ok ? `<div class="tasten"><button class="pick${da ? ' da' : ''}" data-pick="${k}">${da ? 'Dabei' : 'Nehmen'}</button>${kauf(k, l, META.cost, '')}</div>` : ''}</div></section>` }).join('') +
-    `<section class="trupp" style="--c:${FARBE.camp}"><img src="${pic('camp')}" alt=""><div><h1>Hauptmann</h1>${pips(save.camp)}<p>Bringt je Stufe einen Kämpfer mehr zum Start mit.</p><div class="tasten">${kauf('camp', save.camp, META.campCost, '')}</div></div></section>` +
+    `<section class="trupp" style="--c:${FARBE.camp}"><img src="${pic('camp')}" alt=""><div><h1>Hauptmann</h1>${pips(save.camp)}<p>Je Stufe wartet ein Kämpfer mehr am ersten Tor auf dich.</p><div class="tasten">${kauf('camp', save.camp, META.campCost, '')}</div></div></section>` +
     runenTeil()
 }
 function runenTeil() {
@@ -278,7 +278,7 @@ function setup(on: boolean) {
 const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })
 $('#daten').addEventListener('click', async () => { if (!anzahl()) return; snd.play('ui'); const { ziele: _z, muted: _m, still: _s, ...stand } = save, w = await teilen(await packen(stand)); if (w) geteilt(); $('#daten span').textContent = w === 'kopiert' ? 'Kopiert, jetzt einfügen' : w ? 'Bereit' : 'Ging leider nicht' })
-$('#pause').addEventListener('click', () => { snd.play('ui'); setup(true) }); $('#gear').addEventListener('click', () => { snd.unlock(); snd.play('ui'); setup(true) }); $('#back').addEventListener('click', () => { snd.unlock(); setup(false) }); $('#quit').addEventListener('click', () => { snd.play('ui'); tat('aufgegeben', save.cur); home() }); $('#neustart').addEventListener('click', () => { snd.unlock(); tat('neustart', save.cur); reset(); begin() })
+$('#pause').addEventListener('click', () => { snd.play('ui'); setup(true) }); $('#gear').addEventListener('click', () => { snd.unlock(); snd.play('ui'); setup(true) }); $('#back').addEventListener('click', () => { snd.unlock(); setup(false) }); for (const b of [$('#neustart'), $('#nochmal')]) b.addEventListener('click', () => { snd.unlock(); snd.play('ui'); tat('neustart', save.cur); reset(); begin() }); $('#quit').addEventListener('click', () => { snd.play('ui'); tat('aufgegeben', save.cur); home() })
 $('#urteil').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; urteil(+b.dataset.u!); snd.play('ui'); for (const q of document.querySelectorAll('#urteil button')) q.classList.toggle('an', q === b) })
 
 // ── Steuerung: relativ zum Finger, an der Fahrbahnkante sofort umkehrbar ──

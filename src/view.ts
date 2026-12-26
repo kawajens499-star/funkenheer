@@ -29,7 +29,25 @@ T.ColorManagement.enabled = false // Farben sind schon fertig berechnet und werd
 
 interface Rag { on: boolean; kind: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rot: number; vr: number; t: number }
 interface Packed { s: number; p: string; u: string; i: string; w: boolean; o?: number[] }
-const QUALITY = [{ px: 3, fx: 1 }, { px: 2.5, fx: 1 }, { px: 2, fx: 1 }, { px: 1.6, fx: .9 }, { px: 1.35, fx: .75 }, { px: 1.15, fx: .55 }, { px: 1, fx: .4 }]
+/** Weiche, gewachsene Flächen statt gestochener Kanten: Bild mit seiner verwaschenen Fassung mischen, Fugen leicht verziehen, große Farbflecken, wandernde Lichtflecken wie unter Bäumen */
+const RAU = (() => {
+  const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d')!, im = x.createImageData(n, n), r = (a: number, b: number, k: number) => { const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s) }, w = (t: number) => t * t * (3 - 2 * t)
+  const f = (u: number, v: number, g: number, k: number) => { const a = u * g / n, b = v * g / n, i = Math.floor(a), j = Math.floor(b), p = w(a - i), q = w(b - j), z = (c: number, d: number) => r((i + c) % g, (j + d) % g, k); return (z(0, 0) * (1 - p) + z(1, 0) * p) * (1 - q) + (z(0, 1) * (1 - p) + z(1, 1) * p) * q }
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) for (let k = 0; k < 3; k++) im.data[(v * n + u) * 4 + k] = 255 * (f(u, v, 6, k) * .55 + f(u, v, 13, k + 5) * .3 + f(u, v, 29, k + 9) * .15), im.data[(v * n + u) * 4 + 3] = 255
+  x.putImageData(im, 0, 0); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; return t
+})(), zeitU = { value: 0 }
+function weich(m: T.MeshBasicMaterial, mix: number, wasch: number, zieh = 0) {
+  m.onBeforeCompile = s => {
+    s.uniforms.rau = { value: RAU }; s.uniforms.zeit = zeitU
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 wo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wq = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nwo = (modelMatrix * wq).xz;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 wo; uniform sampler2D rau; uniform float zeit;').replace('#include <map_fragment>', `
+      vec3 rn = texture2D(rau, wo * .021).rgb; vec2 qu = vMapUv${zieh ? ` + (texture2D(rau, wo * .09).rg - .5) * vec2(${zieh.toFixed(4)}, ${(zieh * .8).toFixed(4)})` : ''};
+      vec4 sc = texture2D(map, qu), wa = texture2D(map, qu, ${wasch.toFixed(1)}); sc.rgb = mix(sc.rgb, wa.rgb, ${mix.toFixed(2)});
+      float li = smoothstep(.40, .62, texture2D(rau, wo * .034 + vec2(zeit * .006, zeit * .003)).g * .6 + texture2D(rau, wo * .061 - vec2(zeit * .004, 0.)).b * .4);
+      sc.rgb *= mix(vec3(.90, .93, 1.), vec3(1.09, 1.04, .94), rn.r) * mix(vec3(.86, .88, .95), vec3(1.08, 1.05, .98), li); diffuseColor *= sc;`)
+  }; m.customProgramCacheKey = () => `weich${mix}|${wasch}|${zieh}`; return m
+}
+const QUALITY = [{ px: 2.2, fx: 1 }, { px: 2, fx: 1 }, { px: 1.8, fx: 1 }, { px: 1.6, fx: .9 }, { px: 1.35, fx: .75 }, { px: 1.15, fx: .55 }, { px: 1, fx: .4 }]
 const HORIZONT = import.meta.glob('./gfx/horizont-*.webp', { eager: true, import: 'default' }) as Record<string, string>
 // Orte: Bilder für Straße, Boden, Aufbauten und die Plätze der Laternen [Seite × Abstand, Meter, Höhe]
 const PLACES: Record<PlaceId, { tex: string[]; geo: string; lamps: number[][] }> = {
@@ -112,12 +130,12 @@ export class View {
   async setPlace(id: PlaceId) {
     this.want = id; if (this.place === id) return
     const Q = PLACES[id], G = geo as unknown as Record<string, Packed>, [road, ground, props, fern] = await Promise.all([...Q.tex, HORIZONT[`./gfx/horizont-${id}.webp`]].map(u => loadTexture(u))); if (this.want !== id || this.place === id) return
-    this.hu.karte.value?.dispose(); this.hu.karte.value = fern; this.hu.da.value = 1; road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 16; ground.anisotropy = 8; props.anisotropy = 4
+    this.hu.karte.value?.dispose(); this.hu.karte.value = fern; this.hu.da.value = 1; road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 8; ground.anisotropy = 8; props.anisotropy = 4
     for (const q of this.sets) { this.scene.remove(q.o); q.o.geometry.dispose(); q.o.dispose(); q.m.map?.dispose(); q.m.dispose(); this.mats.splice(this.mats.indexOf(q.m), 1) } this.sets = []; this.scrollers = []
     for (const [g, map] of [[unpack(G['props' + Q.geo]), props], [unpack(G['ground' + Q.geo]), ground], [new T.PlaneGeometry(11.4, P).rotateX(-Math.PI / 2), road]] as const) {
-      const m = new T.MeshBasicMaterial({ map }), o = new T.InstancedMesh(g, m, 4), k = new T.Matrix4(); m.color.set(this.world); for (let i = 0; i < 4; i++) o.setMatrixAt(i, k.makeTranslation(0, 0, P - i * P)); o.frustumCulled = false; this.r.initTexture(map); this.scene.add(o); this.scrollers.push(o); this.sets.push({ o, m }); this.mats.push(m)
+      const m = map === road ? weich(new T.MeshBasicMaterial({ map }), .42, 2.2, .021) : map === ground ? weich(new T.MeshBasicMaterial({ map }), .35, 1.8) : weich(new T.MeshBasicMaterial({ map }), .3, 1.2), o = new T.InstancedMesh(g, m, 4), k = new T.Matrix4(); m.color.set(this.world); for (let i = 0; i < 4; i++) o.setMatrixAt(i, k.makeTranslation(0, 0, P - i * P)); o.frustumCulled = false; this.r.initTexture(map); this.scene.add(o); this.scrollers.push(o); this.sets.push({ o, m }); this.mats.push(m)
     }
-    this.stein = steine(unpack(G['props' + Q.geo]), props.image as CanvasImageSource); if (!this.steinMat) { this.steinMat = new T.MeshBasicMaterial({ vertexColors: true }); this.mats.push(this.steinMat) } this.steinMat.map = props; this.steinMat.color.set(this.world); this.steinMat.needsUpdate = true; this.place = id; if (this.lv) this.strecke(this.lv)
+    this.stein = steine(unpack(G['props' + Q.geo]), props.image as CanvasImageSource); if (!this.steinMat) { this.steinMat = weich(new T.MeshBasicMaterial({ vertexColors: true }), .3, 1.2); this.mats.push(this.steinMat) } this.steinMat.map = props; this.steinMat.color.set(this.world); this.steinMat.needsUpdate = true; this.place = id; if (this.lv) this.strecke(this.lv)
   }
   private castleOn = true; private stein: Stein[] = []; private steinMat!: T.MeshBasicMaterial; private gassen: T.Mesh | null = null; private lv: Level | null = null
   /** Trennmauern der Strecke aus denselben Steinen wie der Straßenrand des Ortes, fest verbaut vom Start an */
@@ -157,7 +175,7 @@ export class View {
   stage = false; private atCastle = 0; private empty = { units: [], things: [], enemies: [], arrows: [], pickups: [], zones: [], count: 0, dist: 0, boss: null }
   render(g: Game, dt: number, realDt: number) {
     if (this.stage) g = Object.assign(Object.create(g), this.empty) as Game; this.castle.position.z = this.stage ? -40 : this.atCastle
-    this.time += dt; this.gd = g.dist; const t = this.time, S = this.S, G = this.G; S.begin(); G.begin()
+    this.time += dt; zeitU.value = this.time; this.gd = g.dist; const t = this.time, S = this.S, G = this.G; S.begin(); G.begin()
     this.count++; this.slow += realDt; this.worst = Math.max(this.worst, realDt) // Auflösung und Partikelmenge automatisch senken, wenn das Handy nicht hinterherkommt
     if (this.slow >= 1) { this.fps = Math.round(this.count / this.slow); this.low = Math.round(1 / this.worst); this.worst = 0; if (this.fps < 56 && this.warm++ > 1 && this.quality < QUALITY.length - 1) { this.setQuality(this.quality + 1); this.warm = this.good = 0; this.tries++ } else if (this.fps >= 58 && this.quality > 0 && this.px < this.maxPx && ++this.good > 25 && this.tries < 3) { this.good = 0; this.setQuality(this.quality - 1) } else if (this.fps >= 56) this.warm = Math.min(this.warm, 1); this.count = 0; this.slow = 0 }
 
@@ -167,11 +185,11 @@ export class View {
     const won = g.phase === 'win' && g.speed < 2, bossT = g.phase === 'boss', lean = Math.max(-.22, Math.min(.22, (g.x - g.targetX) * .22)), F = frames, sh = F.soft[0], k0 = .61, fury = g.fury > 0
     const inGate = g.dist + g.rz * .3 > gateF; if (g.count > 0 && !inGate) G.hex(F.soft[0], g.mx, .012, -g.dist + (g.rb - g.rz) / 2, g.rx * 2.9 + 1, (g.rz + g.rb) * 1.35 + 1, 0, 0x0a2430, 1, .42) // dunkler Grund unter der Armee
     for (const u of g.units) {
-      if (u.pop <= 0 || g.dist + u.f > gateF + 5) continue; const ins = Math.max(0, Math.min(1, (g.dist + u.f - gateF) / 4.2)); const p = u.pop, n = SPRITE[u.kind], near = TROOPS[u.kind].melee, s = k0 * (p < 1 ? (p * 1.5 - p * p * .5) * (1 + Math.sin(p * 3.14) * .4) : 1), ph = u.phase / 6.283, z = -(g.dist + u.f) + u.recoil * .14, hit = u.swing < .3 && n !== 'unit'
+      if (u.pop <= 0 || g.dist + u.f > gateF + 5) continue; const ins = Math.max(0, Math.min(1, (g.dist + u.f - gateF) / 4.2)); const p = u.pop, n = SPRITE[u.kind], near = TROOPS[u.kind].melee, hu = Math.sin(u.phase * 9.7) * .055, s = k0 * (.95 + (u.phase * 2.07 % 1) * .1) * (p < 1 ? (p * 1.5 - p * p * .5) * (1 + Math.sin(p * 3.14) * .4) : 1), ph = u.phase / 6.283, z = -(g.dist + u.f) + u.recoil * .14, hit = u.swing < .3 && n !== 'unit'
       const a = won ? F[n + '-cheer'] : hit ? F[n + '-hit'] : bossT && !u.out ? F[n + '-stand'] : n === 'unit' && u.since < .16 ? F['unit-runb'] : F[n + '-run'], sp = won ? 1.1 : bossT && !u.out ? .9 : g.phase === 'ready' ? 1.4 : 2.15, fr = hit ? a[Math.min(a.length - 1, Math.floor(u.swing / .3 * a.length))] : a[Math.floor((t * sp + ph) * a.length) % a.length], b = (.9 + (ph * 7 % 1) * .2) * (1 - ins * .95)
       if (u.kind === 'mage' && u.recoil > .45) S.hex(F.star[0], u.x + .1, 1.5, z - .25, 1.15 * u.recoil, 1.15 * u.recoil, u.phase, g.weapon === 1 || fury ? 0xffa040 : 0x6fc4ff, 1, u.recoil * .8, 1, 1.5)
       const hop = won ? Math.max(0, Math.sin(t * 9 + u.phase)) * .35 : 0; G.put(sh, u.x + .13, .02, z - .05, .98, .66, 0, .05, .03, .1, .58)
-      S.put(fr, u.x, hop, z, s * (1 + u.recoil * .06), s * (1 - u.recoil * .08), near && u.out ? 0 : lean, fury ? b * 1.2 : b, fury ? b * 1.08 : b, fury ? b * .8 : b, ins > .75 ? (1 - ins) * 4 : 1, 0, u.flash * .75)
+      S.put(fr, u.x, hop, z, s * (1 + u.recoil * .06), s * (1 - u.recoil * .08), near && u.out ? 0 : lean, (fury ? b * 1.2 : b) * (1 + hu * 1.6), fury ? b * 1.08 : b, (fury ? b * .8 : b) * (1 - hu), ins > .75 ? (1 - ins) * 4 : 1, 0, u.flash * .75)
     }
     if (g.count > 0 && !inGate) {
       const a = won ? F['captain-cheer'] : bossT ? F['captain-stand'] : F['captain-run'], z = -(g.dist + g.rz * .35), fr = a[Math.floor(t * (won ? 1 : bossT ? .8 : 1.7) * a.length) % a.length], fl = 1 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .06
@@ -208,7 +226,7 @@ export class View {
         if (Math.random() < dt * 5 * thin) this.fx.embers(a.x, .8, z + .9, 1, .12, c); continue
       }
       if (a.style === 2) { const c = [0xd8f4ff, 0xff9a3a, 0xa9c0ff, 0xffd24a][w]; S.hex(F.slash[0], a.x, .75, z, 1.15, .62, rot, c, 1.1, .9, .6, 1.2); continue }
-      if (!w) { S.put(ar, a.x, .8, z, .27, 1.12, rot, 1.15, 1.12, 1.05, 1, 0, .15, 0, 1.2); S.put(sp, a.x, .8, z + .8, .12, 1.8, rot, .8, .95, 1, .55, 1, 0, 0, 1.15); continue }
+      if (!w) { S.put(ar, a.x, .8, z, .25, 1.05, rot, 1.04, .96, .84, 1, 0, 0, 0, 1.2); S.put(sp, a.x, .8, z + .8, .12, 1.7, rot, 1, .9, .7, .34, 1, 0, 0, 1.15); continue }
       const c = w === 1 ? 0xff4a08 : w === 2 ? 0x3f6cff : 0xff8a10, q = .85 + ((a.x * 91 + t * 23) % 1 + 1) % 1 * .3; S.put(ar, a.x, .8, z, .24, 1.05, rot, w === 2 ? .9 : 1.2, 1.05, w === 2 ? 1.3 : .8, 1, 0, w > 1 ? .35 : .1, 0, 1.2)
       S.hex(fl, a.x, .8, z + .5, .4 * q, (w === 2 ? 1.25 : 1.6) * q, rot, c, 1, w === 2 ? .62 : .72, .8, 1.21); S.hex(F.glow[0], a.x, .8, z - .32, .34, .34, 0, w === 2 ? 0xbfd2ff : 0xffb050, 1, .6, 1, 1.22)
     }

@@ -47,6 +47,7 @@ export class Game {
   perk(k: TroopId, i: 0 | 1) { return this.meta.lv[k] >= META.perkAt[i] }
 
   reset(level: Level, meta: Meta, seed = (Math.random() * 1e9) | 0) {
+    const treu = META.campStart * (meta.camp - 1) + (level.mit ?? 0); if (treu) level = { ...level, events: [{ at: 9, type: 'gates', panels: [{ def: { op: 'add', n: treu }, x0: -4.7, x1: 4.7 }] }, ...level.events] } // Leute des Hauptmanns und Überlebende warten am ersten Tor
     this.level = level; this.meta = meta; this.seed = seed
     for (const k of Object.keys(TROOPS) as TroopId[]) { const l = meta.lv[k] - 1; this.dmg[k] = TROOPS[k].dmg * (1 + META.dmgPerLevel * l); this.hpMax[k] = TROOPS[k].hp * (1 + META.hpPerLevel * l) / (1 + .08 * (level.power - 1) * 5) }
     this.rate = 1; this.schild = 0; this.herz = this.rune('herz')
@@ -56,7 +57,7 @@ export class Game {
     this.enemies.length = this.arrows.length = this.units.length = this.things.length = this.zones.length = this.pickups.length = this.close.length = 0; this.volleyT = .3; this.fury = this.serie = 0; this.rank = 0
     this.lost = {}; this.cause = 'foe'; this.elite = null; this.chase = null; this.tight = 9; this.side = 0; this.wayN = 0; this.flow = 0; this.hold = this.ally = this.cart = this.prey = this.siege = null; this.preyHit = 0; this.volley = 2; this.gate = -1
     this.spent.clear(); this.later.length = 0; this.boss = null; this.count = this.best = 0
-    this.gain(level.start + META.campStart * (meta.camp - 1), true); this.rx = this.rxGoal; this.rz = this.rzGoal; this.rb = this.rbGoal; this.masse = this.big; this.spur.length = 0; this.zug = 0; this.spurAt = 0; this.slots()
+    this.gain(level.start, true); this.rx = this.rxGoal; this.rz = this.rzGoal; this.rb = this.rbGoal; this.masse = this.big; this.spur.length = 0; this.zug = 0; this.spurAt = 0; this.slots()
     for (const u of this.units) { u.x = this.mx + u.sx * this.rx; u.f = this.tief(u.sf) }
   }
   start() { if (this.phase === 'ready') this.phase = 'run' }
