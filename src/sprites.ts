@@ -59,23 +59,23 @@ function painted() {
   const t = new T.CanvasTexture(cv); t.colorSpace = T.NoColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t
 }
 
-const N = 21, fog = { fc: { value: new T.Color() }, fr: { value: new T.Vector2(46, 96) }, amb: { value: new T.Color(1, 1, 1) } }
+const N = 21, fog = { fc: { value: new T.Color() }, fr: { value: new T.Vector2(46, 96) }, amb: { value: new T.Color(1, 1, 1) }, vorn: { value: 1e6 } }
 export const fogUniforms = fog
 export class Sprites {
-  mesh: T.Mesh; private data: Float32Array; private raw: Float32Array; private keys: Float32Array; private order: number[] = []; private buf: T.InstancedInterleavedBuffer; private geo = new T.InstancedBufferGeometry(); n = 0; private cap: number; private flat: boolean
+  mesh: T.Mesh; private data: Float32Array; private raw: Float32Array; private keys: Float32Array; private fach!: Uint16Array; private zahl = new Uint32Array(257); private o1!: Uint16Array; private o2!: Uint16Array; private buf: T.InstancedInterleavedBuffer; private geo = new T.InstancedBufferGeometry(); n = 0; private cap: number; private flat: boolean
   constructor(scene: T.Scene, cap: number, flat: boolean, order: number) {
-    this.cap = cap; this.flat = flat; this.raw = new Float32Array(cap * N); this.data = flat ? this.raw : new Float32Array(cap * N); this.keys = new Float32Array(cap)
+    this.cap = cap; this.flat = flat; this.raw = new Float32Array(cap * N); this.data = flat ? this.raw : new Float32Array(cap * N); this.keys = new Float32Array(cap); this.fach = new Uint16Array(cap); this.o1 = new Uint16Array(cap); this.o2 = new Uint16Array(cap)
     const g = this.geo; g.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3])
     this.buf = new T.InstancedInterleavedBuffer(this.data, N); this.buf.setUsage(T.DynamicDrawUsage)
     ;[['a', 4, 0], ['b', 4, 4], ['d', 4, 8], ['e', 4, 12], ['f', 4, 16], ['bias', 1, 20]].forEach(([n, s, o]) => g.setAttribute(n as string, new T.InterleavedBufferAttribute(this.buf, s as number, o as number)))
     this.mesh = new T.Mesh(g, new T.ShaderMaterial({
       uniforms: { t0: { value: textures[0] }, t1: { value: textures[1] }, t2: { value: textures[2] }, ...fog }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
       // a = Ort + Drehung, b = Größe + Versatz, d = Bildausschnitt, e = Farbe + Deckkraft, f = Blitz, Grau, Leuchten, Textur
-      vertexShader: `attribute vec4 a, b, d, e, f; attribute float bias; uniform vec2 fr; varying vec2 u; varying vec4 vc, vf; varying float fg;
+      vertexShader: `attribute vec4 a, b, d, e, f; attribute float bias; uniform vec2 fr; uniform float vorn; varying vec2 u; varying vec4 vc, vf; varying float fg;
         void main(){ vec2 p = position.xy * b.xy + b.zw; float c = cos(a.w), s = sin(a.w); p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
           vec3 up = ${flat ? 'vec3(0., 0., -1.)' : 'vec3(0., .7071, -.7071)'}; vec4 mv = viewMatrix * vec4(a.xyz + vec3(p.x, 0., 0.) + up * p.y, 1.); gl_Position = projectionMatrix * mv;
           ${flat ? '' : 'vec4 q = projectionMatrix * viewMatrix * vec4(a.xyz + vec3(0., .7071, .7071) * bias, 1.); gl_Position.z = q.z / q.w * gl_Position.w;'}
-          u = d.xy + (position.xy + .5) * d.zw; vc = e; vf = f; fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.); }`,
+          u = d.xy + (position.xy + .5) * d.zw; vc = e; vf = f; vc.a *= 1. - smoothstep(55., 66., -a.z - vorn); /* Neues blendet in der Ferne weich ein */ fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.); }`,
       fragmentShader: `uniform sampler2D t0, t1, t2; uniform vec3 fc, amb; varying vec2 u; varying vec4 vc, vf; varying float fg;
         void main(){ vec4 t = vf.w < .5 ? texture2D(t0, u, -.1) : vf.w < 1.5 ? texture2D(t1, u) : texture2D(t2, u); if (t.a < .004) discard; vec3 c = t.rgb * vc.rgb;
           c = mix(c, vec3(dot(c, vec3(.33))) * .8, vf.y); if (vf.w < .5) c *= amb; c = mix(c, vec3(t.a), vf.x); c = mix(c, fc * t.a * (1. - vf.z), fg); gl_FragColor = vec4(c, t.a * (1. - vf.z)) * vc.a; }`,
@@ -93,8 +93,11 @@ export class Sprites {
   text(s: string, x: number, y: number, z: number, h: number, c = 0xffffff, bias = 1.6) { const w = h * .54; for (let i = 0; i < s.length; i++) { const f = frames['g' + s[i]]; if (f) this.hex(f[0], x + (i - (s.length - 1) / 2) * w, y, z, h * .773, h, 0, c, 1, 1, 0, bias + i * .001) } }
   end() {
     if (!this.flat) {
-      const o = this.order, k = this.keys; o.length = this.n; for (let i = 0; i < this.n; i++) o[i] = i; o.sort((a, b) => k[a] - k[b])
-      for (let i = 0; i < this.n; i++) { const s = o[i] * N, d = i * N; for (let j = 0; j < N; j++) this.data[d + j] = this.raw[s + j] }
+      // Von hinten nach vorn, als Fachsortierung in zwei Durchgängen: ohne Vergleiche und ohne Speichermüll, der sonst ab und zu ein Bild kostet
+      const n = this.n, k = this.keys, q = this.fach, z = this.zahl; let lo = Infinity, hi = -Infinity; for (let i = 0; i < n; i++) { const v = k[i]; if (v < lo) lo = v; if (v > hi) hi = v } const f = 65535 / Math.max(1e-6, hi - lo)
+      for (let i = 0; i < n; i++) q[i] = (k[i] - lo) * f; let von = this.o1, nach = this.o2; for (let i = 0; i < n; i++) von[i] = i
+      for (let s = 0; s < 16; s += 8) { z.fill(0); for (let i = 0; i < n; i++) z[(q[i] >> s & 255) + 1]++; for (let i = 0; i < 256; i++) z[i + 1] += z[i]; for (let i = 0; i < n; i++) { const o = von[i]; nach[z[q[o] >> s & 255]++] = o } const t = von; von = nach; nach = t }
+      const D = this.data, R = this.raw; for (let i = 0; i < n; i++) { let s = von[i] * N, d = i * N; for (const e = s + N; s < e;) D[d++] = R[s++] }
     }
     this.geo.instanceCount = this.n; this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, this.n * N); this.buf.needsUpdate = true
   }

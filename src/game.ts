@@ -9,7 +9,7 @@ export interface Panel { def: PanelDef; x0: number; x1: number; value: number; a
 export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
 export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
-export type EvName = 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
+export type EvName = 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
 export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
 
@@ -52,6 +52,9 @@ export class Game {
   rnd() { this.seed = (this.seed + 0x6D2B79F5) | 0; let t = Math.imul(this.seed ^ this.seed >>> 15, 1 | this.seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   private get rough() { return this.level.rough } // Verlustfaktor des Levels
   rune(k: RuneId) { return this.meta.runes[k] ? 1 : 0 }
+  /** Trotzkopf: wirkt, solange weniger als die Hälfte der besten Zahl steht */
+  private get trotz() { const an = !!this.rune('trotz') && this.best >= 12 && this.count < this.best * .5; if (an && !this.trotzig) this.emit('trotz', this.x, this.dist, 0); this.trotzig = an; return an ? 1.2 : 1 }
+  private trotzig = false; private leih = 0 // Feuer aus der Rune, erlischt nach 40 Sekunden
   schild = 0; private herz = 0 // Sekunden bis der Lichtschild wieder steht; verbleibende zweite Leben
   perk(k: TroopId, i: 0 | 1) { return this.meta.lv[k] >= META.perkAt[i] }
 
@@ -60,9 +63,9 @@ export class Game {
     this.bonus = 1 + META.campMehr * (meta.camp - 1); this.rest = 0
     this.level = level; this.meta = meta; this.seed = seed
     for (const k of Object.keys(TROOPS) as TroopId[]) { const l = meta.lv[k] - 1; this.dmg[k] = TROOPS[k].dmg * (1 + META.dmgPerLevel * l); this.hpMax[k] = TROOPS[k].hp * (1 + META.hpPerLevel * l) / (1 + .08 * (level.power - 1) * 5) }
-    this.rate = 1; this.schild = 0; this.herz = this.rune('herz')
+    this.rate = 1; this.schild = 0; this.trotzig = false; this.herz = this.rune('herz')
     this.phase = 'ready'; this.time = this.dist = this.speed = this.x = this.targetX = 0
-    this.kills = this.next = this.given = this.perfects = 0; this.weapon = this.rune('glut') ? 1 : 0
+    this.kills = this.next = this.given = this.perfects = 0; this.weapon = this.leih = this.rune('glut')
     this.enemyPool.push(...this.enemies); this.arrowPool.push(...this.arrows); this.unitPool.push(...this.units)
     this.enemies.length = this.arrows.length = this.units.length = this.things.length = this.zones.length = this.pickups.length = this.close.length = 0; this.volleyT = .3; this.fury = this.serie = 0; this.rank = 0
     this.lost = {}; this.fehler = {}; this.patzT = {}; this.patzer = 0; this.cause = 'foe'; this.elite = null; this.chase = null; this.tight = 9; this.side = 0; this.wayN = 0; this.flow = 0; this.hold = this.ally = this.cart = this.prey = this.siege = null; this.preyHit = 0; this.volley = 2; this.gate = -1
@@ -94,8 +97,8 @@ export class Game {
   }
   /** n Leute gehen verloren, die nächsten am Ort (x, f) zuerst. trap = Falle statt Gegner */
   lose(n: number, x: number, f: number, trap = false) {
-    if (trap && this.rune('schild') && this.schild <= 0 && this.cause !== 'cart') { this.schild = 15; this.emit('schild', this.x, this.dist, 0); return }
-    const cut = (trap && !this.wall ? 1 : 1 - this.guard); n *= cut
+    if (trap && this.rune('schild') && this.schild <= 0 && this.cause !== 'cart') { this.schild = 25; this.emit('schild', this.x, this.dist, 0); return }
+    const cut = (trap && !this.wall ? 1 : 1 - this.guard) * (trap && this.rune('dick') ? .75 : 1); n *= cut
     n = Math.min(Math.floor(n + this.rnd()), this.count); if (n <= 0) return
     this.count -= n; this.patz(this.cause); this.lost[this.cause] = (this.lost[this.cause] ?? 0) + n; this.flow *= trap || n > this.count * .05 ? .35 : .95; if (this.cart) this.hurtCart(n)
     const want = Math.min(this.count, CFG.army.maxShown)
@@ -150,7 +153,7 @@ export class Game {
   /** Im letzten Moment ausgewichen: Kampfrausch und Nachzügler. Mehrere hintereinander zählen immer mehr, ein Treffer beendet die Serie */
   serie = 0
   private perfekt() {
-    this.perfects++; this.serie++; const n = 1 + Math.round(this.count * .04 * Math.min(4, this.serie)); this.fury = CFG.perfect.fury * (1 + this.rune('rausch')); this.emit('perfect', this.x, this.dist, this.serie); this.gain(n)
+    this.perfects++; this.serie++; const n = 1 + Math.round(this.count * .04 * Math.min(4, this.serie)); this.fury = CFG.perfect.fury * (1 + .5 * this.rune('rausch')); this.emit('perfect', this.x, this.dist, this.serie); this.gain(n)
   }
   /** Falle merkt sich, wann die Armee zuletzt in ihrer Bahn stand, und wertet beim Vorbeilaufen aus */
   private knapp(t: Thing, r: number, len = 0) {
@@ -220,7 +223,7 @@ export class Game {
   private hurtCart(n: number) { const c = this.cart!; c.hp -= n; this.emit('cartHit', this.x, this.dist, 0); if (c.hp > 0) return; this.cart = null; this.emit('cartDead', this.x, this.dist + this.rz, 0); this.cause = 'cart'; this.lose(this.count * .4, this.x, this.dist, true); this.cause = 'foe' }
   /** Mit Schwung in die Horde: die ersten Reihen fliegen */
   private ram() {
-    const F = CFG.flow, k = 1 + this.rune('donner') + this.masse * .6, dmg = Math.max(3, this.count * F.dmg * CFG.weapons[this.weapon].dmg) * k; let n = 0
+    const F = CFG.flow, k = 1 + .5 * this.rune('donner') + this.masse * .6, dmg = Math.max(3, this.count * F.dmg * CFG.weapons[this.weapon].dmg) * k; let n = 0
     for (const e of this.close) { const d = e.f - this.dist - this.rz; if (d > F.reach * k || Math.abs(e.x - this.mx) > this.rx + 1) continue; e.hp -= e.kind === 'spear' ? dmg * .4 : dmg; e.push = e.kind === 'brute' || e.kind === 'guard' ? 2 : 10; e.flash = 1; n++ }
     if (n > 2) this.emit('ram', this.x, this.dist + this.rz + 1, n); this.flow = .1
   }
@@ -241,6 +244,7 @@ export class Game {
   }
 
   step(dt: number) {
+    if (this.leih && this.time > 40) { this.leih = 0; this.weapon = 0 }
     this.schild -= dt
     if (this.phase === 'ready' || this.phase === 'lose') { this.formation(dt); this.moveArrows(dt); return }
     this.time += dt
@@ -256,7 +260,7 @@ export class Game {
     for (const e of this.enemies) { const d = e.f - this.dist; if (e.up < 1 || (this.side && e.x * this.side < -.2) || (this.wayN && laneOf(e.x) !== this.wayN - 2)) continue; if (this.hold && laneOf(e.x) !== laneOf(this.x)) continue; if (d < CFG.run.hordeRange) near++; if (d < CFG.melee.reach && d > -2 && e.hp > 0) this.close.push(e) }
     if (this.elite && (this.elite.hp <= 0 || this.elite.id < 0)) this.elite = null
     let stop = !!this.hold; for (const t of this.things) if (t.type === 'wall' && t.hp > 0 && t.f - this.dist < 9.5) { stop = true; if ((t.ph -= dt) <= 0) { t.ph = t.sp; this.shell(this.mx); if (t.hp < t.max * .5) this.shell(this.mx + (this.x > 0 ? -3 : 3)) } }
-    const calm = this.phase === 'run' && !this.elite && !stop && near <= CFG.run.hordeTrigger; if (calm) this.flow = Math.min(1, this.flow + dt / CFG.flow.rise * (1 + this.rune('donner')))
+    const calm = this.phase === 'run' && !this.elite && !stop && near <= CFG.run.hordeTrigger; if (calm) this.flow = Math.min(1, this.flow + dt / CFG.flow.rise * (1 + .5 * this.rune('donner')))
     if (this.phase === 'run' && this.flow > CFG.flow.ram && this.count >= 8 && !this.elite) { for (const e of this.close) if (e.f - this.dist - this.rz < 1.5 && Math.abs(e.x - this.mx) < this.rx + .6) { this.ram(); break } }
     const want = stop && this.phase === 'run' ? 0 : this.phase === 'boss' ? 0 : this.phase === 'win' ? (this.boss && this.boss.t < 1.5 ? 0 : this.level.tor ? 13 : clamp((this.zielF + 7 - this.dist) * 1.6, 0, 8.5)) : this.elite ? CFG.guard.stop : near > CFG.run.hordeTrigger ? CFG.run.hordeSpeed : CFG.run.speed * (1 + CFG.flow.speed * this.flow)
     this.speed += (want - this.speed) * (1 - Math.exp(-(stop ? 9 : 4) * dt))
@@ -338,7 +342,7 @@ export class Game {
     if (d > .12) { const k = Math.min(1, v / d); u.x += dx * k; u.f += df * k } 
     u.atk -= dt
     if (d < reach && u.atk <= 0) {
-      const fury = this.fury > 0; u.atk = 1 / (T.rate * this.rate * (fury ? CFG.perfect.rate : 1) * (u.kind === 'sword' && this.perk('sword', 1) ? 1.3 : 1)); u.swing = 0; u.since = 0
+      const fury = this.fury > 0; u.atk = 1 / (T.rate * this.rate * this.trotz * (fury ? CFG.perfect.rate : 1) * (u.kind === 'sword' && this.perk('sword', 1) ? 1.3 : 1)); u.swing = 0; u.since = 0
       const dmg = this.dmg[u.kind] * CFG.weapons[this.weapon].dmg * (this.count / this.units.length) * (fury ? CFG.perfect.dmg : 1)
       if (e) {
         let left = T.sweep + (u.kind === 'sword' && this.perk('sword', 0) ? 2 : 0), back = 0; const wf = this.dist + u.f, slam = u.kind === 'knight' && this.perk('knight', 1)
@@ -359,7 +363,7 @@ export class Game {
     // Salven: jede Reihe schießt gemeinsam, vorne beginnt
     const ranks = n < A.ranks[0] ? 1 : n < A.ranks[1] ? 2 : 3
     const fury = this.fury > 0; this.fury = Math.max(0, this.fury - dt)
-    this.volleyT -= (fury ? dt * CFG.perfect.rate : dt) * this.rate
+    this.volleyT -= (fury ? dt * CFG.perfect.rate : dt) * this.rate * this.trotz
     if (this.volleyT <= 0) {
       this.volleyT += 1 / (TROOPS.bow.rate * ranks); this.rank = (this.rank + 1) % ranks
       let ahead = false; for (const t of this.things) { const d = t.f - this.dist; if (d > 1 && d < CFG.melee.bladeRange + 3 && (t.type === 'barrel' || t.type === 'fence' || t.type === 'wall' || t.panels.some(p => p.def.op === 'add' && p.def.hits && this.x > p.x0 - 1 && this.x < p.x1 + 1))) { ahead = true; break } }
@@ -381,7 +385,7 @@ export class Game {
         a.style = T.melee ? 2 : u.kind === 'mage' ? 1 : 0; a.sp = a.style === 1 ? A.orbSpeed : A.arrowSpeed
         a.x = u.x + (twin ? (k - .5) * .3 : 0); a.f = this.dist + u.f + .5; a.vx = 0; a.dmg = this.dmg[u.kind] * (T.melee ? CFG.melee.bladeDmg : 1) * w.dmg * share * (fury ? CFG.perfect.dmg : 1)
         a.pierce = w.pierce + (u.kind === 'bow' && this.perk('bow', 0) ? 1 : 0); a.splash = T.splash * (u.kind === 'mage' && this.perk('mage', 0) ? 1.3 : 1); if (a.splash) a.pierce = 0
-        a.left = (T.melee ? CFG.melee.bladeRange : A.range) - u.f; a.w = this.weapon; a.last = null
+        this.streu = (this.streu + .618034) % 1; a.left = (T.melee ? CFG.melee.bladeRange : A.range + 4 * this.rune('weit')) - u.f + (this.streu - .5) * (T.melee ? 2 : 6); /* im Mittel gleich weit, aber nicht alle auf einer Linie */ a.w = this.weapon; a.last = null
         // Im Bosskampf leicht auf den Boss einschwenken, damit Ausweichen nicht den ganzen Schaden kostet
         if (b && b.kind !== 'horde' && b.mode !== 'dead') a.vx = clamp((b.x + (u.x - this.mx) * .5 - u.x) / Math.max(4, b.f - a.f), -.34, .34) * a.sp
         this.arrows.push(a)
@@ -389,6 +393,7 @@ export class Game {
     }
   }
 
+  private streu = 0; matt: number[] = [] // Stellen, an denen gerade Pfeile ausgelaufen sind (nur fürs Bild)
   private cell(x: number, f: number) {
     const c = Math.floor((x + 7) / CELL), r = Math.floor((f - this.dist + 8) / CELL)
     return c < 0 || c >= COLS || r < 0 || r >= ROWS ? -1 : r * COLS + c
@@ -403,7 +408,7 @@ export class Game {
     for (let i = this.arrows.length - 1; i >= 0; i--) {
       const a = this.arrows[i], f0 = a.f
       a.f += a.sp * dt; a.x += a.vx * dt; a.left -= a.sp * dt
-      let dead = a.left <= 0
+      let dead = a.left <= 0; if (dead && !a.style && this.matt.length < 120) this.matt.push(a.x, a.f)
       if (!dead) for (const t of this.things) {
         if (t.type === 'barrel' || t.type === 'fence' || t.type === 'wall') {
           if (t.hp > 0 && a.f > t.f - .5 && f0 < t.f + .8 && Math.abs(a.x - t.x) < (t.type === 'barrel' ? t.w || CFG.barrel.radius : t.w / 2)) { this.hitBarrel(t, a.dmg); dead = true; if (a.splash) this.burst(a); break }
@@ -463,7 +468,7 @@ export class Game {
   }
   private upgrade(n: number) {
     if (this.weapon >= CFG.weapons.length - 1) { this.gain(20); return } // schon beste Waffe: stattdessen Truppen
-    this.weapon = Math.min(this.weapon + n, CFG.weapons.length - 1); this.emit('upgrade', this.x, this.dist, this.weapon)
+    this.weapon = Math.min(this.weapon - this.leih + n, CFG.weapons.length - 1); this.leih = 0; this.emit('upgrade', this.x, this.dist, this.weapon)
   }
 
   private moveEnemies(dt: number) {
@@ -476,7 +481,7 @@ export class Game {
         if (e.up === 0) this.emit('rise', e.x, e.f, 0); e.up = Math.min(1, e.up + dt * 2.2); e.awake = true; if (e.up < 1) continue
       }
       if (gone && e.kind === 'guard') { this.emit('guardDead', e.x, e.f, 0); this.zones.length = 0; if (this.eliteLoot) this.pickups.push({ x: e.x, f: e.f, reward: { troops: this.eliteLoot }, t: 0 }) }
-      if (gone) { this.kills++; if (this.kills % 100 === 0 && this.rune('ruf')) { const q = 5 + Math.round(this.count * .06); this.emit('ruf', this.x, this.dist, q); this.gain(q) } this.emit('kill', e.x, e.f, 0, e.kind); if (this.kills % CFG.feel.streakEvery === 0) this.emit('streak', e.x, e.f, this.kills) }
+      if (gone) { this.kills++; if (this.kills % 100 === 0 && this.rune('ruf')) { const q = 3 + Math.round(this.count * .02); this.emit('ruf', this.x, this.dist, q); this.gain(q) } this.emit('kill', e.x, e.f, 0, e.kind); if (this.kills % CFG.feel.streakEvery === 0) this.emit('streak', e.x, e.f, this.kills) }
       else {
         const df = e.f - this.dist
         if (!e.awake && df < c.wake) e.awake = true
@@ -598,7 +603,7 @@ export class Game {
       const inside = this.inZone(z); if (inside > this.units.length * .25) z.lastIn = z.t
       if (z.t < z.dur) continue
       this.zones.splice(i, 1); if (b && z.kind !== 'hex' && z.kind !== 'shot' && b.mode !== 'dead') { b.mode = 'idle'; b.t = 0; if (z.kind === 'lane') b.lunge = 1; if (b.kind !== 'fort') for (const u of this.units) if (u.out && !u.tgt) u.hp -= C.stomp }
-      const win = CFG.perfect.window + .15 * this.rune('rausch'), perfect = !inside && z.dur - z.lastIn < win
+      const win = CFG.perfect.window + .08 * this.rune('rausch'), perfect = !inside && z.dur - z.lastIn < win
       this.emit(z.kind, z.x, z.f, perfect ? -1 : inside)
       this.cause = z.kind === 'shot' ? 'shot' : z.kind === 'hex' ? 'hex' : z.owner ? 'guard' : 'boss'
       if (inside) this.lose(Math.ceil(this.count * inside / this.units.length * Math.min(.95, this.rough * (z.kind === 'hex' ? CFG.hex.share : z.kind === 'shot' ? CFG.siege.share : C[z.kind].share))), z.x, z.f)

@@ -76,7 +76,11 @@ for i, (r, p) in enumerate([(9, 5), (22, 2)]):
 # Große Gegner brummeln wie Trolle, kein Mensch schreit
 for i, n in enumerate(['troll_02', 'troll_01', 'troll_03', 'grunt_03']): mix(f'troll{i}', L('~' + n, 0), dur=.95, drive=1.1, lo=110)
 mix('bossHit0', L('wood hit 17', 0, 0, .9), L('punch soft thud 7', -4, 0, 1), dur=.15, drive=1.2, lo=110); mix('bossHit1', L('wood hit 31', 0, 0, .85), L('punch soft thud 9', -4, 0, 1), dur=.15, drive=1.2, lo=110)
-mix('warn', L('wood hit 13', 0, 0, 1.3), L('ding 3', -8, 0, .75, dur=.12), L('wood hit 13', 0, .14, 1.3), L('ding 3', -8, .14, .75, dur=.16), dur=.4, drive=1.1)  # zweimal klopfen
+mix('warn', L('swoosh 9', 0, 0, .62, lo=140, hi=3200, attack=.16, fade=.2), L('swoosh 8', -5, .1, .8, lo=250, hi=4000, attack=.1, fade=.15), dur=.62, drive=1.1, lo=130)  # Ausholen: nur Luft, nichts klingelt
+# Felsbrocken: erst das Rauschen im Flug, dann Stein auf Stein, zum Schluss rieselt es
+mix('fall0', L('swoosh 7', 0, 0, .5, lo=180, hi=2600, attack=.3, fade=.2), L('swoosh 9', -4, .2, .55, lo=250, hi=3000, attack=.25, fade=.2), dur=.95, drive=1.1, lo=150)
+for i, (g, m, k1, k2) in enumerate([(9, 24, 16, 11), (25, 8, 28, 3), (15, 20, 12, 17)]):
+    mix(f'brocken{i}', L(f'rock {g} low', 0, 0, 1.15), L(f'rock {m} low', -4, .015, 1.45), L('land in dirt 1', -8, .03, 1.1), L(f'rock {k1} low', -11, .17, 1.8), L(f'rock {k2} low', -15, .3, 2.1), drive=1.25, dur=.8, lo=85)
 mix('miss', L('swoosh 9', 0, 0, .8, lo=250), L('swoosh 2', -3, .06, 1.2), dur=.6, drive=1.2)
 # Klinge: Luft, Stahl, Treffer
 for i, (sw, m, f) in enumerate([(9, 6, 4), (2, 9, 9), (8, 4, 13)]): mix(f'slash{i}', L(f'swoosh {sw}', 0, 0, 1.7, lo=500, dur=.16), L(f'metal hits metal {m}', -9, .03, 1.35, dur=.14), L(f'wood hit {18 + f}', -8, .03, 1.4), dur=.22, drive=1.1, lo=150)

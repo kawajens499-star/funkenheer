@@ -72,16 +72,22 @@ export const META = {
 }
 // Runen: jede ändert sichtbar etwas. Sie kommen einzeln, in dieser Reihenfolge, nach den Leveln in RUNEN_AB. wann = woran man sie im Lauf merkt
 export const RUNES = {
-  herz:   { name: 'Zweites Leben', text: 'Fällt dein letzter Mann, stehen einmal je Lauf 20 wieder auf.' },
+  weit:   { name: 'Adlerauge', text: 'Deine Leute schießen ein Stück weiter.' },
   zugabe: { name: 'Zugabe', text: 'Triff ein Plus-Tor mit Pfeilen, dann zählt es hoch. Das geht jetzt bei jedem.' },
+  dick:   { name: 'Dickkopf', text: 'Fallen kosten dich ein Viertel weniger Leute.' },
+  geld:   { name: 'Trinkgeld', text: 'Nach jedem Lauf gibt es ein Fünftel mehr Münzen.' },
   kette:  { name: 'Kettenknall', text: 'Jedes Fass, das du zerschießt, explodiert und reißt Gegner mit.' },
-  schild: { name: 'Lichtschild', text: 'Die erste Falle schadet dir nicht. Nach 15 Sekunden schützt er wieder.' },
-  donner: { name: 'Donnerstoß', text: 'Läufst du ungebremst in eine Horde, fliegen doppelt so viele.' },
-  ruf:    { name: 'Kriegsruf', text: 'Alle 100 besiegten Gegner laufen neue Kämpfer zu dir über.' },
-  glut:   { name: 'Feuerwaffen', text: 'Deine Leute starten jeden Lauf mit brennenden Waffen.' },
-  rausch: { name: 'Feuerrausch', text: 'Weichst du im letzten Moment aus, kämpfen alle doppelt so lang im Rausch.' },
+  trotz:  { name: 'Trotzkopf', text: 'Ist mehr als die Hälfte gefallen, kämpft der Rest etwas schneller.' },
+  donner: { name: 'Donnerstoß', text: 'Läufst du ungebremst in eine Horde, fliegen mehr Gegner durch die Luft.' },
+  ruf:    { name: 'Kriegsruf', text: 'Alle 100 besiegten Gegner laufen ein paar zu dir über.' },
+  schild: { name: 'Lichtschild', text: 'Die erste Falle schadet dir nicht. Nach 25 Sekunden schützt er wieder.' },
+  rausch: { name: 'Feuerrausch', text: 'Weichst du im letzten Moment aus, dauert der Rausch etwas länger.' },
+  glut:   { name: 'Feuerwaffen', text: 'In den ersten 40 Sekunden brennen die Waffen deiner Leute.' },
+  herz:   { name: 'Zweites Leben', text: 'Fällt dein letzter Mann, stehen 20 wieder auf. Danach ruht die Rune 5 Siege lang.' },
 } as const
-export const RUNEN_AB: Record<keyof typeof RUNES, number> = { herz: 3, zugabe: 8, kette: 14, schild: 20, donner: 26, ruf: 33, glut: 41, rausch: 48 }
+export const RUNEN_AB: Record<keyof typeof RUNES, number> = { weit: 3, zugabe: 6, dick: 10, geld: 13, kette: 17, trotz: 21, donner: 25, ruf: 29, schild: 34, rausch: 39, glut: 44, herz: 50 }
+/** So lange ruht „Zweites Leben“ nach dem Einsatz, in gewonnenen Leveln */
+export const HERZ_RUHE = 5
 /** Eine Rune zuerst, die zweite gleichzeitig ab dem dritten Ort, die dritte ab dem fünften */
 export const runenPlatz = (done: number) => done >= 40 ? 3 : done >= 20 ? 2 : 1
 export type RuneId = keyof typeof RUNES

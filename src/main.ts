@@ -1,6 +1,6 @@
 import './style.css'
 declare const __V__: number // Versionsnummer aus app/version.json, eingesetzt beim Bauen
-import { CFG, META, RUNES, RUNEN_AB, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
+import { CFG, META, RUNES, RUNEN_AB, HERZ_RUHE, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
 import { FELD, bau, levelFor, zaeher } from './hand.ts'
 import { ANZAHL, JE_ORT, ORTE, ortVon } from './feldzug.ts'
 import { grenzen, sterne } from './sterne.ts'
@@ -15,20 +15,22 @@ import { Sound } from './audio.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 // ── Spielstand ── bleibt auf dem Gerät. stars[n-1] = Sterne je Level, frei = Truppen aus dem alten Feldzug, mit = Überlebende fürs nächste Level, neu = noch zu zeigende Neuheiten
-const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, sr: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
+const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, sr: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], alt: [] as RuneId[], ruh: 0, rv: 0, ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
 const save = leer()
 try { const old = JSON.parse(localStorage.getItem('funkenheer.v2') ?? 'null') ?? (({ muted, fps }) => ({ muted: !!muted, fps: !!fps }))(JSON.parse(localStorage.getItem('funkenheer.v1') ?? '{}')); Object.assign(save, old); save.lv = { ...newMeta().lv, ...save.lv }; save.squad = save.squad.filter(k => k in TROOPS); if (!save.squad.length) save.squad = ['bow']; save.ziele = save.ziele.filter(z => z.id in ZIELE)
   // Ab Version 6 zählen Treffer statt Heeresgröße: geschaffte Level bleiben geschafft, der zweite und dritte Stern sind neu zu holen
   if (save.sr !== 6) { if (save.stars.some(x => x > 1)) { save.stars = save.stars.map(x => Math.min(1, x)); save.neu.push('sterne') } save.sr = 6 }
   // Umstieg auf den Feldzug mit sechs Orten: Truppen, Stufen und Münzen bleiben. Runen gibt es neu der Reihe nach, die alten werden ausgezahlt
   if (save.fz !== 3) { let d = 0; while (save.stars[d]) d++; if (d) { save.frei = (['knight', 'mage'] as TroopId[]).filter((_, i) => d >= [3, 6][i]); save.coins += 100 * Object.values(save.runes).reduce((a, b) => a + (b ?? 0), 0); save.neu = ['feldzug'] } else save.neu = []; save.runes = {}; save.aktiv = []; save.stars = []; save.sk = []; save.cur = 1; save.stufe = 0; delete (save as { owed?: number }).owed; save.fz = 3 }
+  // Ab Version 10 zwölf Runen: verdiente bleiben, die dazwischen kommen nach
+  if (save.rv !== 2) { let d = 0; while (save.stars[d]) d++; const R = Object.keys(RUNES) as RuneId[], frueher: Partial<Record<RuneId, number>> = { herz: 3, zugabe: 8, kette: 14, schild: 20, donner: 26, ruf: 33, glut: 41, rausch: 48 }; save.alt = R.filter(r => d >= (frueher[r] ?? 99)); save.neu.push(...R.filter(r => d >= RUNEN_AB[r] && !save.alt.includes(r))); save.rv = 2 }
 } catch { /* ohne Speicher spielbar */ }
 const store = () => { try { localStorage.setItem('funkenheer.v2', JSON.stringify(save)) } catch { /* egal */ } }
 fuellen(save.ziele, save.fertig)
 const levels = new Map<string, Level>()
 const levelOf = (n: number, st = n === save.cur ? save.stufe : 0): Level => { const k = n + '/' + st; let l = levels.get(k); if (!l) levels.set(k, l = levelFor(n, st)); return l }
 // Geschafft zählt nur ohne Lücke
-const done = () => { let i = 0; while (save.stars[i]) i++; return i }, avail = (n: number) => n >= 1 && n <= done() + 1, open = (k: TroopId) => done() >= TROOPS[k].unlock || save.frei.includes(k), zwei = () => done() >= META.secondSlot || save.frei.length > 0, hat = (r: RuneId) => done() >= RUNEN_AB[r]
+const done = () => { let i = 0; while (save.stars[i]) i++; return i }, avail = (n: number) => n >= 1 && n <= done() + 1, open = (k: TroopId) => done() >= TROOPS[k].unlock || save.frei.includes(k), zwei = () => done() >= META.secondSlot || save.frei.length > 0, hat = (r: RuneId) => done() >= RUNEN_AB[r] || save.alt.includes(r)
 
 const canvas = $<HTMLCanvasElement>('#c'), game = new Game(), view = new View(canvas), snd = new Sound()
 const countEl = $('#count'), countTxt = $('#count i'), bar = $('#top div'), hurt = $('#hurt'), bossEl = $('#boss')
@@ -55,7 +57,8 @@ game.emit = (e, x, f, n, ref) => {
     case 'burst': fx.burst(x, -f, game.fury > 0 ? 3 : n); view.shake(.04); break
     case 'block': fx.block(x, -f); break
     case 'schild': fx.wave(x, -f, 6, 0xbff4ff, .5, .9); fx.light(x, -f, 14, 0x9fe8ff, .5, .9); fx.shards(x, -f, 5, 0xbff4ff, 26); float('Abgeprallt!', x, f + 2, '#bff4ff', 38); view.punch(.5); buzz(20); break
-    case 'herz': fx.beam(x, -f, 6, 14, 0xffd060, 1.2); fx.wave(x, -f, 11, 0xffd060, .7, 1); fx.sparks(x, 1, -f, 50, 14, 0xffe29a, 1.4); flash(.6, '#fff0c0'); slowmo = .8; view.shake(.7); float('Zweites Leben!', 0, f + 7, '#ffc42e', 50); buzz([60, 60, 60, 60, 200]); break
+    case 'trotz': fx.wave(x, -f, 6, 0xff8a9a, .4, .8); float('Jetzt erst recht!', x, f + 3, '#ff9aa8', 34); break
+    case 'herz': save.ruh = HERZ_RUHE; store(); fx.beam(x, -f, 6, 14, 0xffd060, 1.2); fx.wave(x, -f, 11, 0xffd060, .7, 1); fx.sparks(x, 1, -f, 50, 14, 0xffe29a, 1.4); flash(.6, '#fff0c0'); slowmo = .8; view.shake(.7); float('Zweites Leben!', 0, f + 7, '#ffc42e', 50); buzz([60, 60, 60, 60, 200]); break
     case 'ruf': float(`Kriegsruf: +${n}`, 0, game.dist + 10, '#8ff3ff', 38); fx.wave(x, -f, 5, 0x6fe8ff, .5, .8); break
     case 'ram': fx.wave(x, -f, 6 + game.rx, 0xbfeaff, .5, .9); fx.dust(x, -f, 12, 9, 1.2); fx.flash(x, 1.2, -f, 5, 0xe8fbff, .16); fx.sparks(x, .8, -f, 24, 12, 0xffe9a0); view.shake(.6); view.punch(1); freeze = CFG.feel.hitStop; float('Rammstoß!', 0, f + 5, '#ffc42e', 46); buzz([30, 20, 50]); break
     case 'shot': fx.explosion(x, .6, -f, 1.35); fx.dust(x, -f, 14, 9, 1.3); fx.chips(x, .6, -f, 16, [3, 1], 9, 1); fx.decal('crack', x, -f, 4.5, 0xffffff, .8); fx.wave(x, -f, 4.5, 0xffa060, .4, .7); view.shake(n > 0 ? .5 : .28); buzz(n > 0 ? 45 : 15); break
@@ -145,7 +148,7 @@ const tagLevel = () => { let h = heute(); h = Math.imul(h ^ (h >>> 9), 265443576
 const lauf = (): Level => tagLauf ? { ...levelFor(tagLevel(), done() > 30 ? 2 : done() > 12 ? 1 : 0), n: 0 } : levelOf(save.cur)
 /** Überlebende des letzten Siegs ziehen innerhalb eines Ortes mit */
 const mitN = () => !tagLauf && save.mit.n === save.cur ? save.mit.k : 0
-const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.map(r => [r, 1])) })
+const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.filter(r => r !== 'herz' || !save.ruh).map(r => [r, 1])) })
 function reset() {
   paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur), L = { ...L0, mit: mitN() }
   game.reset(L, meta); view.squad = save.squad; view.reset(); view.setMood(L.mood, L.bossAt, L.tor); view.strecke(L); void view.setPlace(L.place ?? 'damm'); ended = false; jetztN = 3; zeigeSterne(); endTimer = 0; slowmo = freeze = 0; shown = game.count; hurtV = 0; lostSum = 0; drag = null; gross = 0
@@ -178,18 +181,19 @@ function finish() {
   ended = true; sheet('hint', false); const win = game.phase === 'win', n = save.cur, L = game.level, first = win && !tagLauf && !save.stars[n - 1], b = game.boss, sk = tagLauf ? 0 : save.stufe
   const stars = win ? sterne(L, game.patzer) : 0, had = tagLauf ? 3 : save.stars[n - 1] ?? 0, wert = tagLauf ? 12 : n
   const way = b ? .6 + .4 * (1 - b.hp / b.max) : .6 * game.dist / L.bossAt, tag1 = tagLauf && win && save.tag.sieg !== heute(), sk1 = win && sk > (save.sk[n - 1] ?? 0)
-  const coins = Math.max(3, Math.round(((win ? META.win(wert) * (first ? 1 : META.repeat) * (1 + .5 * sk) + Math.max(0, stars - had) * META.star : META.win(wert) * META.failShare * way) + (tag1 ? 150 : 0) + (sk1 ? 60 * sk : 0))))
+  const coins = Math.max(3, Math.round(((win ? META.win(wert) * (first ? 1 : META.repeat) * (1 + .5 * sk) + Math.max(0, stars - had) * META.star : META.win(wert) * META.failShare * way) + (tag1 ? 150 : 0) + (sk1 ? 60 * sk : 0)) * (save.aktiv.includes('geld') ? 1.2 : 1)))
   if (win) { zaehle('stern', Math.max(0, stars - had)); if (!game.lost.gate) zaehle('rein') } zaehle('gross', gross); ende(game)
   save.coins += coins; if (tagLauf) { if (save.tag.d !== heute()) { save.tag.d = heute(); save.tag.best = 0 } if (win) { save.tag.best = Math.max(save.tag.best, game.count); save.tag.sieg = heute() } }
-  else if (win) {
+  if (win && save.ruh) save.ruh--
+  if (win && !tagLauf) {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
     if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
     save.cur = d + 1; save.stufe = 0
-    if (first) { if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) save.neu.push(k); for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
+    if (first) { if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) save.neu.push(k); for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor && !save.alt.includes(r)) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
   $('#et').textContent = !win ? 'Gefallen' : L.tor && !tagLauf ? 'Erobert!' : 'Sieg!'; tat(win ? 'sieg' : 'gefallen', tagLauf ? 'tag' : n)
-  $('#es').textContent = win ? `${game.count} Leute übrig${tagLauf ? '' : `, ${trefferText(game.patzer)}`}` : b ? b.kind === 'horde' ? `Nur noch ${b.hp} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
+  $('#es').textContent = win ? `${game.count} Leute übrig${tagLauf ? '' : `, ${trefferText(game.patzer)}`}` : b ? b.kind === 'horde' ? `Nur noch ${Math.ceil(b.hp)} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
   $('#stars').innerHTML = win && !tagLauf ? starRow(stars) : ''
   const two = first && done() === META.secondSlot, mit = win && !tagLauf && save.mit.n === n + 1 ? save.mit.k : 0
   $('#loot').innerHTML = `<b>${ico('muenze')}+${coins}</b>${two ? 'Du kannst jetzt zwei Truppen mitnehmen' : mit && first ? `${mit} Überlebende ziehen mit ins nächste Level` : tagLauf && win ? `Bester Lauf heute: ${save.tag.best} Leute` : sk1 ? `Schädelstufe ${sk} geschafft` : ''}`
@@ -225,7 +229,7 @@ function vorschau(l: Level) {
 const stufen = (n: number) => { const m = maxStufe(n); return m ? `<button class="stufe" aria-label="Schädelstufe ${save.stufe}">${[1, 2, 3].map(i => img[`./gfx/icon-schaedel.webp`] ? ico('schaedel').replace('<img', `<img class="${i <= save.stufe ? 'an' : ''}"`) : '').join('')}</button>` : '' }
 function drawHome() {
   const n = save.cur, l = levelOf(n), d = done()
-  $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = vorschau(l) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}</span>`).join('')
+  $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = vorschau(l) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}${r === 'herz' && save.ruh ? ' ruht' : ''}</span>`).join('')
   $('#squad').innerHTML = `<i class="kegel"></i><i class="boden"></i><button class="held" aria-label="Herbert"><img src="${pic('held')}" alt=""></button><i class="staub"></i><p class="blase" hidden></p>`
   $('#fuss [data-s=lager]').classList.toggle('neu', canBuy() || (save.squad.length < 2 && zwei())); $('#tag').hidden = d < 2; $('#tag').classList.toggle('neu', save.tag.sieg !== heute()); $('#extra [data-s=ziele]').classList.toggle('neu', false)
 }
@@ -257,8 +261,8 @@ function drawTrupp() {
 }
 function runenTeil() {
   const d = done(), p = runenPlatz(d), R = Object.keys(RUNES) as RuneId[], n = R.filter(hat).length
-  const t = !n ? `Eine Rune ist ein Zauber, der im ganzen Lauf wirkt. Deine erste bekommst du nach Level ${RUNEN_AB.herz}.` : p === 1 ? 'Ein Zauber, der im ganzen Lauf wirkt. Eine Rune kannst du mitnehmen, tippe sie an.' : `${p === 2 ? 'Zwei' : 'Drei'} Runen kannst du mitnehmen, tippe sie an.`
-  return `<h2>Runen</h2><p>${t}</p><div class="runen">${R.slice(0, n + 2).map(r => { const da = hat(r), an = save.aktiv.includes(r); return `<button ${da ? `data-rune="${r}"` : 'disabled'} style="--r:${RUNEN_FARBE[r]}" class="${da ? an ? 'an' : '' : 'fehlt'}">${runeBild(r)}<h1>${RUNES[r].name}</h1><p>${da ? RUNES[r].text : `Kommt nach Level ${RUNEN_AB[r]}`}</p>${an ? '<b>dabei</b>' : ''}</button>` }).join('')}</div>`
+  const t = !n ? `Eine Rune ist ein Zauber, der im ganzen Lauf wirkt. Deine erste bekommst du nach Level ${RUNEN_AB.weit}.` : p === 1 ? 'Ein Zauber, der im ganzen Lauf wirkt. Eine Rune kannst du mitnehmen, tippe sie an.' : `${p === 2 ? 'Zwei' : 'Drei'} Runen kannst du mitnehmen, tippe sie an.`
+  return `<h2>Runen${n ? ` <small>${n} von ${R.length}</small>` : ''}</h2><p>${t}</p><div class="runen">${[...R.filter(hat), ...R.filter(r => !hat(r)).slice(0, 2)].map(r => { const da = hat(r), an = save.aktiv.includes(r); return `<button ${da ? `data-rune="${r}"` : 'disabled'} style="--r:${RUNEN_FARBE[r]}" class="${da ? an ? 'an' : '' : 'fehlt'}">${runeBild(r)}<h1>${RUNES[r].name}</h1><p>${da ? r === 'herz' && save.ruh ? `Ruht noch ${save.ruh === 1 ? 'einen Sieg' : save.ruh + ' Siege'} lang.` : RUNES[r].text : `Kommt nach Level ${RUNEN_AB[r]}`}</p>${an ? '<b>dabei</b>' : ''}</button>` }).join('')}</div>`
 }
 $('#lager .roll').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; snd.unlock(); snd.play('ui'); const y = $('#lager .roll').scrollTop
@@ -289,7 +293,7 @@ function drawZiele() {
 
 $('#toTroops').addEventListener('click', () => { snd.unlock(); direkt = false; if (save.neu.length) showNeu(); else { home(); page0('lager') } }); $('#toMap').addEventListener('click', () => { snd.unlock(); direkt = false; if (save.neu.length) showNeu(); else { home(); page0('karte') } })
 
-const RUNEN_FARBE: Record<RuneId, string> = { herz: '#3dff6e', zugabe: '#ffb01e', kette: '#ff7a24', schild: '#5ce0ff', donner: '#7e88ff', ruf: '#ff4a55', glut: '#ff5a18', rausch: '#ff3fc0' }
+const RUNEN_FARBE: Record<RuneId, string> = { weit: '#c8f04a', dick: '#d5deee', geld: '#2fe0b4', trotz: '#ff8a9a', herz: '#3dff6e', zugabe: '#ffb01e', kette: '#ff7a24', schild: '#5ce0ff', donner: '#7e88ff', ruf: '#ff4a55', glut: '#ff5a18', rausch: '#ff3fc0' }
 /** „Weiter“ nach einem Sieg geht nach den Neuheiten direkt ins nächste Level, der Home-Knopf ins Hauptmenü */
 let direkt = false
 /** Zeigt nacheinander, was neu dazugekommen ist: Ort, Truppe, Rune */
@@ -300,7 +304,7 @@ function showNeu() {
   else if (k === 'platz') { kopf = 'Platz für mehr'; titel = runenPlatz(done()) === 2 ? 'Zwei Runen zugleich' : 'Drei Runen zugleich'; text = 'Such dir bei den Truppen aus, welche zusammen am besten zu deinen Truppen passen.'; bild = `<div class="reihe">${save.aktiv.concat((Object.keys(RUNES) as RuneId[]).filter(r => hat(r) && !save.aktiv.includes(r))).slice(0, runenPlatz(done())).map(runeBild).join('')}</div>` }
   else if (k.startsWith('ort')) { const n = +k.slice(3), nx = ortVon(n + 1); kopf = `${ortVon(n).name} erobert`; titel = n % ANZAHL ? `Weiter zum Ort ${nx.name}` : 'Du hast die Krone'; text = n % ANZAHL ? `${META.tor} Münzen Beute. Dort sieht alles anders aus und wehrt sich anders.` : `${META.tor} Münzen Beute. Der Feldzug beginnt von vorn, mit deutlich zäheren Gegnern.`; bild = `<img src="${pic('camp')}" alt="">` }
   else if (k in TROOPS) { const T = TROOPS[k as TroopId]; kopf = 'Neue Truppe'; titel = T.name; text = T.text; bild = `<img src="${pic(k)}" alt="">` }
-  else { const R = RUNES[k as RuneId]; if (!R) { save.neu.shift(); showNeu(); return } kopf = Object.values(RUNEN_AB).filter(x => x <= done()).length === 1 ? 'Deine erste Rune' : 'Neue Rune'; titel = R.name; text = R.text + (save.aktiv.includes(k as RuneId) ? ' Sie ist schon dabei.' : ' Bei den Truppen kannst du sie gegen eine andere tauschen.'); bild = runeBild(k); farbe = RUNEN_FARBE[k as RuneId] }
+  else { const R = RUNES[k as RuneId]; if (!R) { save.neu.shift(); showNeu(); return } kopf = (Object.keys(RUNES) as RuneId[]).filter(hat).length === 1 ? 'Deine erste Rune' : 'Neue Rune'; titel = R.name; text = R.text + (save.aktiv.includes(k as RuneId) ? ' Sie ist schon dabei.' : ' Bei den Truppen kannst du sie gegen eine andere tauschen.'); bild = runeBild(k); farbe = RUNEN_FARBE[k as RuneId] }
   $('#runes').style.setProperty('--r', farbe || '#4fb3cf'); $('#runes').innerHTML = `<p>${kopf}</p><div class="neubild${farbe ? ' stein' : ''}">${bild}</div><h1>${titel}</h1><p>${text}</p><button class="los">Weiter</button>`; sheet('end', false); sheet('runes', true); snd.play('upgrade')
 }
 $('#runes').addEventListener('click', e => { if (!(e.target as HTMLElement).closest('.los')) return; save.neu.shift(); store(); snd.play('ui'); showNeu() })
@@ -381,7 +385,7 @@ function hud(dt: number) {
   { const h = game.hold, el = $('#ziel'); if (el.hidden === !!h) el.hidden = !h; if (h) { const eis = h.prize?.look === 'eis', t = h.prize ? eis ? 'Riese befreien' : 'Truhe knacken' : 'Bahnen halten', z = Math.max(0, Math.ceil(h.dur - h.t)) + ' s'; if ($('#ziel b').textContent !== t) { $('#ziel b').textContent = t; $<HTMLImageElement>('#ziel img').src = img[`./gfx/icon-${eis ? 'schaedel' : 'truhe'}.webp`] } if ($('#ziel i').textContent !== z) $('#ziel i').textContent = z } }
   if (game.prey) { const k = `scaleX(${Math.max(0, game.prey.hp / game.prey.max).toFixed(3)})`; $('#bh').style.transform = k; $('#bl').style.transform = k }
   if (game.elite && !game.boss) { const k = `scaleX(${Math.max(0, game.elite.hp / game.elite.max).toFixed(3)})`; $('#bh').style.transform = k; $('#bl').style.transform = k }
-  if (game.boss) { const k = `scaleX(${Math.max(0, game.boss.hp / game.boss.max).toFixed(3)})`; $('#bh').style.transform = k; $('#bl').style.transform = k; if (game.boss.kind === 'horde') { const q = `Letzte Horde: ${game.boss.hp}`; if ($('#bn').textContent !== q) $('#bn').textContent = q } }
+  if (game.boss) { const k = `scaleX(${Math.max(0, game.boss.hp / game.boss.max).toFixed(3)})`; $('#bh').style.transform = k; $('#bl').style.transform = k; if (game.boss.kind === 'horde') { const q = `Letzte Horde: ${Math.ceil(game.boss.hp)}`; if ($('#bn').textContent !== q) $('#bn').textContent = q } }
   lostT += dt; if (lostT > .3) { if (lostSum >= 1) float('−' + Math.round(lostSum), game.x + 1, game.dist, '#ff8a9a', 34); lostSum = 0; lostT = 0 }
   for (const f of floats) { f.t += dt; const k = f.t / .9; f.el.style.opacity = k >= 1 ? '0' : String(Math.min(1, (1 - k) * 2.5)); if (k < 1) f.el.style.transform = `translate(${f.x}px,${f.y - 70 * k}px) translate(-50%,-50%) scale(${(k < .15 ? .5 + k * 5 : 1.25 - Math.min(.25, (k - .15))).toFixed(2)})` }
 }
