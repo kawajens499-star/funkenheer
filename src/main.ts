@@ -141,7 +141,9 @@ function reset() {
   for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.mood = 'off'
 }
 function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.mood = 'march'; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
-function home() { tagLauf = false; reset(); page0('menu'); view.stage = true }
+/** Vorne = das erste Level, das noch nicht geschafft ist. Startbild und „Los!“ zeigen immer darauf, ältere Level spielt man über die Karte */
+const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { save.cur = vorne(); save.stufe = 0; store() } }
+function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true }
 // ── Aufträge ──
 let gross = 0
 const melde: string[] = []
@@ -160,8 +162,9 @@ function finish() {
   save.coins += coins; if (tagLauf) { if (save.tag.d !== heute()) { save.tag.d = heute(); save.tag.best = 0 } if (win) { save.tag.best = Math.max(save.tag.best, game.count); save.tag.sieg = heute() } }
   else if (win) {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
-    save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
-    if (first) { save.cur = n + 1; save.stufe = 0; if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) save.neu.push(k); for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
+    if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
+    save.cur = d + 1; save.stufe = 0
+    if (first) { if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) save.neu.push(k); for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
   $('#et').textContent = !win ? 'Gefallen' : L.tor && !tagLauf ? 'Erobert!' : 'Sieg!'; tat(win ? 'sieg' : 'gefallen', tagLauf ? 'tag' : n)
@@ -200,18 +203,15 @@ function vorschau(l: Level) {
 const stufen = (n: number) => { const m = maxStufe(n); return m ? `<button class="stufe" aria-label="Schädelstufe ${save.stufe}">${[1, 2, 3].map(i => img[`./gfx/icon-schaedel.webp`] ? ico('schaedel').replace('<img', `<img class="${i <= save.stufe ? 'an' : ''}"`) : '').join('')}</button>` : '' }
 function drawHome() {
   const n = save.cur, l = levelOf(n), d = done()
-  $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = (save.stars[n - 1] ? `<div class="stars">${starRow(save.stars[n - 1])}</div>` : '') + (maxStufe(n) ? stufen(n) : vorschau(l)) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}</span>`).join('')
-  $<HTMLButtonElement>('#prev').disabled = n < 2; $<HTMLButtonElement>('#next').disabled = !avail(n + 1)
+  $('#lt').textContent = `${n}. ${l.name}`; $('#lp').textContent = l.idee ?? ''; $('#wo').textContent = ortVon(n).name; $('#chips').innerHTML = vorschau(l) + (mitN() ? `<span>+${mitN()} Überlebende</span>` : '') + save.aktiv.map(r => `<span class="ru">${runeBild(r)}${RUNES[r].name}</span>`).join('')
   const bild = (k: TroopId | undefined, wo: string) => k ? `<button class="${wo}" data-s="lager" aria-label="${TROOPS[k].name}"><img src="${pic(k)}" alt=""></button>` : ''
   $('#squad').innerHTML = `<i class="schein"></i>${bild(save.squad[0], 'links')}${bild(save.squad[1], 'rechts')}<button class="held" data-s="lager" aria-label="Hauptmann"><img src="${pic('held')}" alt=""></button>` + (save.squad.length < 2 && zwei() ? '<button class="leer neu" data-s="lager">Zweite Truppe wählen</button>' : '')
   $('#fuss [data-s=lager]').classList.toggle('neu', canBuy()); $('#tag').hidden = d < 2; $('#tag').classList.toggle('neu', save.tag.sieg !== heute()); $('#extra [data-s=ziele]').classList.toggle('neu', false)
 }
-const go = (dir: number) => { const n = save.cur + dir; if (n < 1 || !avail(n)) return; save.cur = n; save.stufe = 0; store(); snd.play('ui'); home() }
 const wechsle = () => { save.stufe = (save.stufe + 1) % (maxStufe(save.cur) + 1); store(); snd.play('ui') }
-$('#prev').addEventListener('click', () => { snd.unlock(); go(-1) }); $('#next').addEventListener('click', () => { snd.unlock(); go(1) })
 $('#play').addEventListener('click', () => { snd.unlock(); reset(); begin() })
 $('#tag').addEventListener('click', () => { snd.unlock(); tagLauf = true; reset(); begin() })
-$('#menu').addEventListener('click', e => { const t = e.target as HTMLElement; if (t.closest('.stufe')) { wechsle(); drawHome(); return } const s = t.closest<HTMLElement>('[data-s]')?.dataset.s; if (s) { snd.unlock(); snd.play('ui'); page0(s) } })
+$('#menu').addEventListener('click', e => { const t = e.target as HTMLElement; const s = t.closest<HTMLElement>('[data-s]')?.dataset.s; if (s) { snd.unlock(); snd.play('ui'); page0(s) } })
 for (const b of document.querySelectorAll<HTMLElement>('.zur')) b.addEventListener('click', () => { snd.play('ui'); if (b.closest('#trupp')) page0('lager'); else home() })
 
 const karteMass = [640, 6792]
@@ -253,18 +253,16 @@ $('#trupp .unten').addEventListener('click', e => {
 })
 function drawMap() {
   const r = $('#karte .roll'), n = save.cur, runde = Math.floor((n - 1) / ANZAHL) * ANZAHL
-  r.innerHTML = `<div class="welt"><img src="${karteUrl}" alt="" width="${karteMass[0]}" height="${karteMass[1]}">${ORTE.map((o, i) => { const q = orte[i * JE_ORT], v = i ? orte[i * JE_ORT - 1] : [0, 100]; return `<h2 class="gegend" style="top:${((q[1] + v[1]) / 2 + (i ? 0 : -1.4)).toFixed(2)}%">${o.name}${runde ? ' ' + 'I'.repeat(1 + runde / ANZAHL) : ''}</h2>` }).join('')}${orte.map(([x, y], i) => { const k = runde + i + 1, ok = avail(k), s = save.stars[k - 1] ?? 0; return `<button class="ort${ok ? '' : ' zu'}${(i + 1) % JE_ORT ? '' : ' gross'}" data-l="${k}" ${ok ? '' : 'disabled'} style="left:${x}%;top:${y}%"><span>${k}</span>${s ? `<div class="stars">${starRow(s)}</div>` : ''}${save.sk[k - 1] ? `<div class="sk">${ico('schaedel').repeat(save.sk[k - 1])}</div>` : ''}${k === n ? `<img class="held" src="${pic('camp')}" alt="">` : ''}</button>` }).join('')}</div>`
+  r.innerHTML = `<div class="welt"><img src="${karteUrl}" alt="" width="${karteMass[0]}" height="${karteMass[1]}">${ORTE.map((o, i) => { const q = orte[i * JE_ORT], v = i ? orte[i * JE_ORT - 1] : [0, 100]; return `<h2 class="gegend" style="top:${((q[1] + v[1]) / 2 + (i ? 0 : -1.4)).toFixed(2)}%">${o.name}${runde ? ' ' + 'I'.repeat(1 + runde / ANZAHL) : ''}</h2>` }).join('')}${orte.map(([x, y], i) => { const k = runde + i + 1, ok = avail(k), s = save.stars[k - 1] ?? 0; return `<button class="ort${ok ? '' : ' zu'}${(i + 1) % JE_ORT ? '' : ' gross'}${k === n && n !== vorne() ? ' an' : ''}" data-l="${k}" ${ok ? '' : 'disabled'} style="left:${x}%;top:${y}%"><span>${k}</span>${s ? `<div class="stars">${starRow(s)}</div>` : ''}${save.sk[k - 1] ? `<div class="sk">${ico('schaedel').repeat(save.sk[k - 1])}</div>` : ''}${k === vorne() ? `<img class="held" src="${pic('camp')}" alt="">` : ''}</button>` }).join('')}</div>`
   drawWahl(); const w = r.querySelector<HTMLElement>('.welt')!, h = w.clientWidth * karteMass[1] / karteMass[0]; r.scrollTop = h * orte[n - 1 - runde][1] / 100 - r.clientHeight * .42
 }
-function drawWahl() { const n = save.cur, l = levelOf(n); $('#wahl').innerHTML = `<small>${ortVon(n).name}</small><h1>${n}. ${l.name}</h1><p>${l.idee ?? ''}</p><div id="chips">${maxStufe(n) ? stufen(n) : ''}${vorschau(l)}</div><button class="los">Los!</button>` }
+function drawWahl() { const n = save.cur, l = levelOf(n); $('#wahl').innerHTML = `<small>${n < vorne() ? 'Schon geschafft' : 'Dein nächstes Level'}</small><h1>${n}. ${l.name}</h1><p>${l.idee ?? ''}</p><div id="chips">${maxStufe(n) ? stufen(n) : ''}${vorschau(l)}</div><button class="los">${n < vorne() ? 'Nochmal spielen' : 'Los!'}</button>` }
 $('#karte .roll').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-l]'); if (!b) return; snd.unlock(); snd.play('ui'); const n = +b.dataset.l!, y = $('#karte .roll').scrollTop; if (!avail(n)) return; save.cur = n; save.stufe = 0; store(); drawMap(); $('#karte .roll').scrollTop = y })
 $('#wahl').addEventListener('click', e => { const t = e.target as HTMLElement; if (t.closest('.stufe')) { wechsle(); drawWahl() } else if (t.closest('.los')) { snd.unlock(); reset(); begin() } })
 function drawZiele() {
   $('#ziele .roll').innerHTML = '<p>Zählen über alle Läufe. Der Lohn kommt am Ende des Laufs.</p>' + save.ziele.map(z => `<div class="ziel"><span><b>${ZIELE[z.id].text(z.soll)}</b><small>${z.ist} von ${z.soll}</small><span class="balken"><i style="width:${Math.round(z.ist / z.soll * 100)}%"></i></span></span><em>${ico('muenze')}${z.lohn}</em></div>`).join('') +
     (done() < 2 ? '' : `<h2>Tagesschlacht</h2><p>Jeden Tag ein anderes Level. Der erste Sieg des Tages bringt 150 Münzen extra.${save.tag.d === heute() && save.tag.best ? ` Dein bester Lauf heute: ${save.tag.best} Leute.` : ''}</p>`)
 }
-// Seitliches Wischen wechselt auf dem Startbild das Level
-{ let x0 = 0; $('#tafel').addEventListener('pointerdown', e => { x0 = e.clientX }); $('#tafel').addEventListener('pointerup', e => { const d = e.clientX - x0; if (Math.abs(d) > 45) go(d < 0 ? 1 : -1) }) }
 
 $('#toTroops').addEventListener('click', () => { snd.unlock(); if (save.neu.length) showNeu(); else { home(); page0('lager') } }); $('#toMap').addEventListener('click', () => { snd.unlock(); if (save.neu.length) showNeu(); else { home(); page0('karte') } })
 
@@ -361,7 +359,7 @@ function hud(dt: number) {
 }
 if (new URLSearchParams(location.search).has('test')) Object.assign(window, { G: { page0, setup, lane, save, home, levelOf, finish, packen, showNeu, begin2: () => { reset(); begin() }, snd, game, view, tick, hud, reset, begin } })
 // Erst alles laden, dann loslegen
-Promise.race([Promise.all([document.fonts.load('40px Schrift'), document.fonts.load('40px Logo')]), new Promise(r => setTimeout(r, 1200))]).catch(() => 0).then(() => view.load()).then(() => view.setPlace(levelOf(save.cur).place ?? 'damm')).then(() => {
+Promise.race([Promise.all([document.fonts.load('40px Schrift'), document.fonts.load('40px Logo')]), new Promise(r => setTimeout(r, 1200))]).catch(() => 0).then(() => view.load()).then(() => nachVorne()).then(() => view.setPlace(levelOf(save.cur).place ?? 'damm')).then(() => {
   for (const [q, k] of [['.geld img', 'muenze'], ['[data-s=lager] img, #toTroops img', 'lager'], ['[data-s=karte] img, #toMap img', 'karte'], ['[data-s=ziele] img', 'truhe'], ['#tag img', 'fahne']]) for (const i of document.querySelectorAll<HTMLImageElement>(q)) if (!i.closest('#squad')) i.src = img[`./gfx/icon-${k}.webp`]
   $('#load').remove(); if (save.neu.length) { reset(); showNeu() } else home(); prev = performance.now(); requestAnimationFrame(frame); (window as unknown as { ready: boolean }).ready = true
 }).catch(e => { $('#load').textContent = 'Das Spiel konnte nicht laden. Bitte Seite neu öffnen.'; console.error(e) })
