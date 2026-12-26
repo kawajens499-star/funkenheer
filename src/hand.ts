@@ -8,7 +8,7 @@ import { CHUNKS, banner, barrel, bomb, dps, ending, foes, hp, pack, pair, pump, 
 
 const half: PanelDef = { op: 'mul', n: .5 }
 /** Zusätzliche Bausteine, die es nur an bestimmten Orten gibt */
-const MORE: Record<string, (c: Ctx) => number> = {
+export const MORE: Record<string, (c: Ctx) => number> = {
   // ── überall ──
   halbtor: c => { pair(c, half, pump(c, c.g * .5, c.g * 1.1)); return 20 },                                                 // eine Seite kostet die halbe Armee
   halbschieber: c => { pair(c, half, pump(c, c.g * .6, c.g * 1.2), c.at, 1.5); return 22 },
@@ -114,7 +114,7 @@ export function handmade(H: Hand, scale = 1, plan: number[] = (gemessen as Recor
   }
   if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .62 * H.hard * (scale > 1 ? 1 + (scale - 1) * .35 : scale); c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c)
   const M = plan.length > H.beats.length ? plan[H.beats.length] * .8 : H.beats.reduce((m, q) => Math.max(m, q.g ?? 0), 0) * .62, B = tor && ort?.boss && H.end === 'king' ? ort.boss : {}
-  return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: los, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 40 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
+  return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: los, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 40 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, e: +c.E.toFixed(1), hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
 }
 
 // ── Tagesschlachten: Level 111 bis 140 ── jedes hat eine eigene Lage und eigene Schritte aus allen Bausteinen. Größen und Härten sind vorab gemessen (plan.json, haerte.json)
@@ -134,12 +134,12 @@ const LAGEN: { name: string; idee: string; start: number; first: string[]; mix: 
 const WO = ['am Damm', 'im Dorf', 'auf dem Friedhof', 'in den Bergen']
 function tagwerk(n: number): Hand {
   const i = (n - 11) % FELD, r = rng(i * 733 + 5), L = LAGEN[(i * 3) % 10], pl = Math.floor(i / 10 + i) % 4, place = (['damm', 'dorf', 'friedhof', 'mine'] as PlaceId[])[pl], big = L.start > 100, beats: Beat[] = []
-  let g = L.start; const grow = (x: number) => { g = g * x + 9; return Math.round(g) }, W = ['strudel', 'dreifach', 'halbtor', 'zweifass', 'halbschieber', 'wahl', 'spur', 'gabel', 'verlockung'], K = ['kette', 'reihen', 'schildwall', 'speerwall', 'laeufer', 'hexer', 'zange', 'waechter', 'beschusshorde'], T = ['steg', 'felsen', 'saegen', 'lawine', 'feuergasse', 'staemme']
-  const own = L.mix.slice(), one = (a: string[]) => a.splice(Math.floor(r() * a.length), 1)[0], sd = () => r() < .5 ? 1 : -1, push = (k: string, d: number, wins: boolean) => beats.push(wins && !big ? b(k, grow(1.32), d, sd()) : f(k, d, sd()))
+  const los = big ? L.start : 4 + n % 3; let g = los; const grow = (x: number) => { g = g * x + 9; return Math.round(g) }, W = ['strudel', 'dreifach', 'halbtor', 'zweifass', 'halbschieber', 'wahl', 'spur', 'gabel', 'verlockung', 'zickzack', 'dreifass'], K = ['kette', 'reihen', 'schildwall', 'speerwall', 'laeufer', 'hexer', 'zange', 'waechter', 'beschusshorde', 'brocken', 'rollfass'], T = ['steg', 'felsen', 'saegen', 'lawine', 'feuergasse', 'staemme', 'graeber', 'saegespur']
+  const own = L.mix.slice(), one = (a: string[]) => a.splice(Math.floor(r() * a.length), 1)[0], sd = () => r() < .5 ? 1 : -1, push = (k: string, d: number, wins: boolean) => beats.push(wins && !big ? b(k, grow(1.24), d, sd()) : f(k, d, sd()))
   L.first.forEach((k, j) => push(k, .5 + j * .1, !['karren', 'speerwall', 'saegen', 'tote1', 'reihen'].includes(k)))
-  for (let j = 0; j < 7; j++) { const d = .65 + j * .06; if (j % 3 === 0 && !big) push(one(W), d, true); else if (j % 3 === 1 && own.length) { const k = one(own); push(k, d, ['halt', 'halttruhe', 'kaefigwache', 'graebergabel', 'saegewerk', 'staemme', 'steg'].includes(k)) } else push(r() < .6 ? one(K) : one(T), d, false) }
+  for (let j = 0; j < 12; j++) { const d = .65 + j * .035; if (j % 3 === 0 && !big) push(one(W), d, true); else if (j % 3 === 1 && own.length) { const k = one(own); push(k, d, ['halt', 'halttruhe', 'kaefigwache', 'graebergabel', 'saegewerk', 'staemme', 'steg'].includes(k)) } else push(r() < .6 ? one(K) : one(T), d, false) }
   if (!big) beats.push(b('dreifach', grow(1.15)))
-  return { n: n + 100, name: `${L.name} ${WO[pl]}`, idee: L.idee, place, mood: (['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'] as MoodId[])[(i * 5 + 1) % 8], end: L.ends[i % 2], hard: 1, rough: 1.05, start: L.start, at: L.first[0] === 'karren' ? 30 : 20, beats }
+  return { n: n + 100, name: `${L.name} ${WO[pl]}`, idee: L.idee, place, mood: (['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'] as MoodId[])[(i * 5 + 1) % 8], end: L.ends[i % 2], hard: 1, rough: 1.05, start: los, at: L.first[0] === 'karren' ? 30 : 20, beats }
 }
 /** Level nach Nummer. stufe = freiwillige Schädelstufe 0 bis 3 */
 export function levelFor(n: number, stufe = 0): Level {

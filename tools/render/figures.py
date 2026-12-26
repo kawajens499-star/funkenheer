@@ -21,12 +21,17 @@ def captain():
     hide(o, ['Mage_Hat'])
     o2 = [x for x in o if x.name.startswith('Mage')]
     recolor(o2, frm=.66, to=.125, width=.12, sat=2.1, val=2.0); recolor(o2, frm=.93, to=.515, width=.09, sat=1.15, val=1.25)
-    w, g = mat('stab', 0x6b4128, .6), mat('gold', 0xffc23a, .3, metal=.8); st = tube([(0, 0, -1.1), (0, 0, .3), (0, 0, 1.9)], [.05, .05, .055], w); attach(st, arm, 'chest', (-.95, -.1, .15), (-90, 0, 14))
-    hr = mat('haar', 0xb8381a, .5, col2=0xe8622a, noise=.25, noise_scale=4); hd = [x for x in o if 'Head' in x.name][0]; bb = [Vector(c) for c in hd.bound_box]; print('Kopf', [round(v, 2) for v in (*bb[0], *bb[6])])
+    w, g = mat('stab', 0x6b4128, .6), mat('gold', 0xffc23a, .3, metal=.8); st = tube([(0, 0, -1.1), (0, 0, .3), (0, 0, 1.9)], [.05, .05, .055], w); attach(st, arm, 'chest', (-.80, -.1, .18), (-90, 0, 10))
+    hr = mat('haar', 0xb8381a, .42, col2=0xe8622a, noise=.12, noise_scale=3); hd = [x for x in o if 'Head' in x.name][0]; bb = [Vector(c) for c in hd.bound_box]; print('Kopf', [round(v, 2) for v in (*bb[0], *bb[6])])
     k = mesh_obj('uv_sphere', hr, segments=28, ring_count=16, radius=.6); attach(k, arm, 'head', (0, .5, -.1)); k.scale = (1.03, .98, 1.0)
     for q in [((0, .75, -.6), (.05, .55, -1.0), (.0, .0, -1.05), (.1, -.55, -.8)), ((.2, .5, -.6), (.32, .2, -.85), (.25, -.3, -.75), (.3, -.5, -.7)), ((-.2, .5, -.6), (-.3, .2, -.85), (-.22, -.3, -.78), (-.2, -.6, -.7))]: t = tube(q, [.2, .24, .19, .03], hr); attach(t, arm, 'head')
-    t = mesh_obj('torus', g, major_radius=.61, minor_radius=.06, major_segments=28, minor_segments=8); attach(t, arm, 'head', (0, .66, -.09), (90, 0, 0))
-    for i in range(7): w7 = i / 7 * 6.283; c = mesh_obj('cone', g, vertices=5, radius1=.09, radius2=0, depth=.3); attach(c, arm, 'head', (math.sin(w7) * .61, .83, -.09 + math.cos(w7) * .61), (-90, 0, 0))
+    R = .56; rub, saph, pz = mat('rubin', 0xd0142c, .1, .5), mat('saphir', 0x18a0c8, .1, .5), mat('pelz', 0xf4e8d4, .95, col2=0xd8c4a4, noise=.6, noise_scale=9)
+    for r, q, y in [(R, .055, .70), (R + .01, .036, .84)]: t = mesh_obj('torus', g, major_radius=r, minor_radius=q, major_segments=36, minor_segments=10); attach(t, arm, 'head', (0, y, -.09), (90, 0, 0))
+    for i in range(8):
+        w8 = i / 8 * 6.283; x, z = math.sin(w8), math.cos(w8); c = mesh_obj('cone', g, vertices=14, radius1=.12, radius2=.015, depth=.36); attach(c, arm, 'head', (x * R, 1.0, -.09 + z * R), (-90, 0, 0)); c = mesh_obj('uv_sphere', g, segments=12, ring_count=8, radius=.055); attach(c, arm, 'head', (x * R, 1.19, -.09 + z * R))
+        c = mesh_obj('uv_sphere', rub if i % 2 == 0 else saph, segments=12, ring_count=8, radius=.075); attach(c, arm, 'head', (x * R * 1.08, .77, -.09 + z * R * 1.08))
+    for i in range(16): w8 = i / 16 * 6.283; c = mesh_obj('ico_sphere', pz, subdivisions=2, radius=.15); attach(c, arm, 'chest', (math.sin(w8) * .47, .22, math.cos(w8) * .40 - .04))
+    for sd in (-1, 1): c = mesh_obj('uv_sphere', g, segments=18, ring_count=12, radius=.23); attach(c, arm, 'chest', (sd * .52, .12, 0)); c.scale = (1, .8, 1.1)
     hk = tube([(0, 0, 1.85), (0, -.05, 2.2), (0, -.45, 2.2), (0, -.5, 1.95)], [.05, .05, .045, .03], g); hk.parent = st
     for z, r1, h in [(1.92, .2, .16), (1.36, .22, .08)]: c = mesh_obj('cone', g, vertices=6, radius1=r1, radius2=.06 if h > .1 else r1, depth=h); c.parent = st; c.location = (0, -.5, z)
     l = mesh_obj('cylinder', mat('licht', 0xffb52e, .5, 9), vertices=6, radius=.15, depth=.42); l.parent = st; l.location = (0, -.5, 1.62)

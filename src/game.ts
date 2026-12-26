@@ -21,6 +21,8 @@ export const laneOf = (x: number) => x < -1.75 ? -1 : x > 1.75 ? 1 : 0
 export interface Hold { e: number; frei: number; t: number; dur: number; next: number; waves: HoldWave[]; prize: Thing | null; half: number; f: number }
 export const fireOn = (t: Thing, time: number) => ((time + t.ph) / t.sp % 1 + 1) % 1 < CFG.fire.duty
 
+/** Freie Stelle auf der Strecke nahe dem Anteil w */
+const luecke = (L: Level, w: number) => { const z = L.bossAt * w; let b = z, m = 1e9; for (let a = L.bossAt * .15; a < L.bossAt * .6; a += 2) { let d = 99; for (const e of L.events) { const v = 'len' in e ? e.len : 'count' in e ? e.count * e.gap : 0; d = Math.min(d, a < e.at ? e.at - a : Math.max(0, a - e.at - v)) } const k = Math.max(0, 9 - d) * 60 + Math.abs(a - z); if (k < m) { m = k; b = a } } return Math.round(b) }
 export class Game {
   phase: 'ready' | 'run' | 'boss' | 'win' | 'lose' = 'ready'
   level!: Level; meta: Meta = newMeta()
@@ -47,7 +49,8 @@ export class Game {
   perk(k: TroopId, i: 0 | 1) { return this.meta.lv[k] >= META.perkAt[i] }
 
   reset(level: Level, meta: Meta, seed = (Math.random() * 1e9) | 0) {
-    const treu = META.campStart * (meta.camp - 1) + (level.mit ?? 0); if (treu) level = { ...level, events: [{ at: 9, type: 'gates', panels: [{ def: { op: 'add', n: treu }, x0: -4.7, x1: 4.7 }] }, ...level.events] } // Leute des Hauptmanns und Überlebende warten am ersten Tor
+    if (level.mit) level = { ...level, events: [...level.events, { at: luecke(level, .3), type: 'gates' as const, panels: [{ def: { op: 'add' as const, n: level.mit }, x0: -4.7, x1: 4.7 }] }].sort((a, b) => a.at - b.at) } // Überlebende des letzten Sieges stoßen unterwegs dazu
+    this.bonus = 1 + META.campMehr * (meta.camp - 1); this.rest = 0
     this.level = level; this.meta = meta; this.seed = seed
     for (const k of Object.keys(TROOPS) as TroopId[]) { const l = meta.lv[k] - 1; this.dmg[k] = TROOPS[k].dmg * (1 + META.dmgPerLevel * l); this.hpMax[k] = TROOPS[k].hp * (1 + META.hpPerLevel * l) / (1 + .08 * (level.power - 1) * 5) }
     this.rate = 1; this.schild = 0; this.herz = this.rune('herz')
@@ -153,7 +156,9 @@ export class Game {
     this.things.push(t); return t
   }
   /** Nachschub muss man sich verdienen: Wer viel weniger Leute hat als geplant, findet auch kleinere Trupps. So zählt jeder Fehler bis ins Finale */
-  private lohn(n: number, e = 0) { return n > 0 && e ? Math.max(1, Math.round(n * clamp((this.count / e) ** .7, .55, 1))) : n }
+  private bonus = 1; private rest = 0
+  /** Leute aus Toren, Fässern und Käfigen: kleine Armeen bekommen weniger, ein guter Hauptmann mehr. Bruchteile werden angespart */
+  private lohn(n: number, e = 0) { if (n <= 0) return n; const w = (e ? Math.max(1, n * clamp((this.count / e) ** .7, .55, 1)) : n) * this.bonus + this.rest, k = Math.max(1, Math.round(w)); this.rest = clamp(w - k, -.5, .5); return k }
   private soft(hp: number) { return Math.max(1, Math.round(hp)) }
   private spawnAhead() {
     const evs = this.level.events
@@ -600,7 +605,7 @@ export class Game {
   private startBoss() {
     this.phase = 'boss'; this.chase = null; this.siege = this.hold = this.prey = null; this.later.length = 0; this.flow = 0; this.shape(); const C = CFG.boss, E = this.level.end, fort = E.kind === 'fort'
     const power = this.kraft()
-    let hp = Math.round(Math.min(E.hp, power * (this.level.hart ? 60 : C.maxSeconds))); if (this.preyHit) hp = Math.round(hp * (1 - .4 * this.preyHit)); if (this.cart) { hp = Math.round(hp * .5); this.emit('cartHome', 0, this.dist + 12, 0); this.cart = null }; if (E.kind === 'horde') { hp = 0; for (const w of E.waves) for (const g of w) hp += g.n }
+    let hp = Math.round(Math.min(E.hp * (E.e ? clamp((this.count / E.e) ** .75, 1, 3) : 1), power * (this.level.hart ? 60 : C.maxSeconds))); if (this.preyHit) hp = Math.round(hp * (1 - .4 * this.preyHit)); if (this.cart) { hp = Math.round(hp * .5); this.emit('cartHome', 0, this.dist + 12, 0); this.cart = null }; if (E.kind === 'horde') { hp = 0; for (const w of E.waves) for (const g of w) hp += g.n }
     this.boss = { kind: E.kind, name: E.name ?? C.names[E.kind], x: 0, f: this.dist + C.distance + (fort ? 24 : 16), hp, max: hp, t: 0, step: 0, mode: 'intro', supply: 4, flash: 0, rage: false, combo: false, armor: 0, age: 0, lunge: 0, waves: E.waves, next: 0 }
     this.emit('bossIn', 0, this.boss.f, 0)
   }

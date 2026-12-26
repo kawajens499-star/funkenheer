@@ -34,7 +34,7 @@ export function lane(g: Game, miss = 0, mode = ''): number {
 export interface Result { win: boolean; time: number; boss: number; count: number; peak: number; best: number; curve: number[]; dip: number; prog: number; left: number; lost: Record<string, number> }
 export function play(level: Level, meta: Meta, bot: Bot, seed: number): Result {
   const g = new Game(), r = rng(seed * 31 + 7); g.reset(level, meta, seed * 77); g.start(); let goal = 0, wait = 0, peak = 0, at = 0, mark = 0, dip = 0, top = 0; const curve: number[] = []
-  while (g.time < 260 && g.phase !== 'win' && g.phase !== 'lose') {
+  while (g.time < 420 && g.phase !== 'win' && g.phase !== 'lose') {
     if ((wait -= 1 / 60) <= 0) {
       if (bot === 'smart') { wait = .1; goal = lane(g) } else if (bot === 'human') { wait = .22 + r() * .32; goal = lane(g, 1) + (r() - .5) * 1.1 } else if (bot === 'casual') { wait = .35 + r() * .6; goal = lane(g, 3) + (r() - .5) * 2 } else if (bot === 'blind' || bot === 'falsch' || bot === 'traege') { wait = .22 + r() * .32; goal = lane(g, 1, bot === 'traege' ? g.dist < level.bossAt * .33 ? 'falsch' : '' : bot) + (r() - .5) * 1.1 } else goal = bot === 'idle' ? 0 : Math.sin(g.time * .9) * 3
     }
@@ -49,4 +49,4 @@ export function typical(n: number, squad: TroopId[], seed = 1): Meta {
   const ids = (Object.keys(RUNES) as RuneId[]).filter(x => RUNEN_AB[x] < k); for (let i = 0; i < runenPlatz(k - 1) && ids.length; i++) m.runes[ids.splice(Math.floor(r() * ids.length), 1)[0]] = 1; return m
 }
 /** Trupps, die man auf dieser Höhe hat */
-export const trupps = (n: number): TroopId[][] => n < 6 ? [['bow', 'sword'], ['bow'], ['bow', 'sword']] : n < 13 ? [['bow', 'sword'], ['bow', 'knight'], ['sword', 'knight']] : [['bow', 'mage'], ['bow', 'sword'], ['sword', 'knight']]
+export const trupps = (n: number): TroopId[][] => n < 2 ? [['bow'], ['bow'], ['bow']] : n < 6 ? [['bow', 'sword'], ['sword', 'bow'], ['bow', 'sword']] : n < 13 ? [['bow', 'sword'], ['bow', 'knight'], ['sword', 'knight']] : [['bow', 'mage'], ['bow', 'sword'], ['sword', 'knight']]

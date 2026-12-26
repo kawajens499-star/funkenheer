@@ -35,7 +35,7 @@ export type LevelEvent = { e?: number } & ( // e = geplante Armeegröße an dies
 export interface HoldWave { t: number; lane: -1 | 0 | 1; kind: EnemyKind; n: number }
 export type EndKind = 'ziel' | 'horde' | 'fort' | 'king' | 'grimm'
 export interface Wave { kind: EnemyKind; n: number; x: number; width: number }
-export interface EndDef { kind: EndKind; hp: number; waves: Wave[][]; name?: string; bild?: string; order?: string[] }
+export interface EndDef { kind: EndKind; hp: number; e?: number; waves: Wave[][]; name?: string; bild?: string; order?: string[] }
 export type MoodId = 'gold' | 'morgen' | 'mittag' | 'regen' | 'abend' | 'nebel' | 'nacht' | 'glut'
 export type PlaceId = 'damm' | 'dorf' | 'friedhof' | 'mine' | 'verlies' | 'burg'
 export interface Level { place?: PlaceId; hart?: boolean; grad: number; tor: boolean; horde?: number; idee?: string; n: number; name: string; mood: MoodId; start: number; mit?: number; bossAt: number; power: number; rough: number; par: number; end: EndDef; chunks: string[]; events: LevelEvent[] }
@@ -66,7 +66,7 @@ export const META = {
   maxLevel: 20, perkAt: [4, 8],
   dmgPerLevel: .1, hpPerLevel: .12,                         // je Truppenstufe
   cost: [40, 60, 90, 130, 180, 240, 310, 390, 480, 580, 690, 810, 940, 1080, 1230, 1390, 1560, 1740, 1930],         // Funken für Stufe 2 … 10
-  campCost: [50, 80, 120, 170, 230, 300, 380, 470, 570, 680, 800, 930, 1070, 1220, 1380, 1550, 1730, 1920, 2120], campStart: 1, // Hauptmann: je Stufe wartet ein Kämpfer mehr am ersten Tor
+  campCost: [50, 80, 120, 170, 230, 300, 380, 470, 570, 680, 800, 930, 1070, 1220, 1380, 1550, 1730, 1920, 2120], campMehr: .03, // Hauptmann: je Stufe 3 % mehr Leute aus Toren, Fässern und Käfigen
   secondSlot: 1,                                            // zweiter Trupp ab so vielen geschafften Leveln
   win: (n: number) => 45 + n * 8, tor: 120, star: 15, failShare: .55, repeat: .5,
 }

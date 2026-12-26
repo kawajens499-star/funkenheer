@@ -13,7 +13,6 @@
   <div id="vig"></div><div id="flash"></div><div id="hurt"></div><div id="count"><i>3</i></div>
   <div id="top"><div></div></div>
   <div id="fps" hidden></div>
-  <button id="nochmal" aria-label="Level neu starten"><svg viewBox="0 0 24 24"><path d="M5.5 8.5A8 8 0 1 1 4 13.5M5 3.5V9h5.5"/></svg></button>
   <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button>
   <div id="ziel" hidden><img alt=""><b></b><i></i></div>
   <div id="boss"><b id="bn"></b><div><div id="bl"></div><div id="bh"></div></div></div>
@@ -24,16 +23,17 @@
   <div id="logo">Rammbock</div>
   <div id="squad"></div>
   <div id="tafel"><button class="pfeil" id="prev" aria-label="Voriges Level"><svg viewBox="0 0 20 24"><path d="M15 3L5 12l10 9"/></svg></button><div id="title"><small id="wo"></small><h1 id="lt"></h1><p id="lp"></p><div id="chips"></div></div><button class="pfeil" id="next" aria-label="Nächstes Level"><svg viewBox="0 0 20 24"><path d="M5 3l10 9-10 9"/></svg></button></div>
-  <div id="fuss"><button class="kachel" data-s="lager"><img alt=""><span>Lager</span></button><button class="los" id="play">Los!</button><button class="kachel" data-s="karte"><img alt=""><span>Karte</span></button></div>
+  <div id="fuss"><button class="kachel" data-s="lager"><img alt=""><span>Truppen</span></button><button class="los" id="play">Los!</button><button class="kachel" data-s="karte"><img alt=""><span>Karte</span></button></div>
   <div id="extra"><button data-s="ziele"><img alt=""><span>Aufträge</span></button><button id="tag"><img alt=""><span>Tagesschlacht</span></button></div>
 </div>
-<div class="panel seite" id="lager"><header><button class="rund zur" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 3l-9 9 9 9"/></svg></button><h1>Lager</h1><span class="geld"><img alt=""><b></b></span></header><div class="roll"></div></div>
+<div class="panel seite" id="lager"><header><button class="rund zur" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 3l-9 9 9 9"/></svg></button><h1>Truppen</h1><span class="geld"><img alt=""><b></b></span></header><div class="roll"></div></div>
+<div class="panel seite" id="trupp"><header><button class="rund zur" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 3l-9 9 9 9"/></svg></button><h1></h1><span class="geld"><img alt=""><b></b></span></header><div class="roll"></div><div class="unten"></div></div>
 <div class="panel seite" id="karte"><header><button class="rund zur" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 3l-9 9 9 9"/></svg></button><h1>Karte</h1><span class="geld"><img alt=""><b></b></span></header><div class="roll"></div><div id="wahl"></div></div>
 <div class="panel seite" id="ziele"><header><button class="rund zur" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 3l-9 9 9 9"/></svg></button><h1>Aufträge</h1><span class="geld"><img alt=""><b></b></span></header><div class="roll"></div></div>
 <div class="panel" id="hint"><p>Wischen zum Lenken</p><div id="swipe"></div></div>
 <div class="panel" id="runes"></div>
-<div class="panel" id="end"><h1 id="et"></h1><div class="stars" id="stars"></div><div id="bilanz"><p id="es"></p><p id="loot"></p><p id="tip"></p><div id="ez"></div><div id="urteil"><button data-u="-1">zu leicht</button><button data-u="0">gut so</button><button data-u="1">zu schwer</button></div></div><div id="efuss"><button class="kachel" id="toTroops"><img alt=""><span>Lager</span></button><button class="los" id="again"></button><button class="kachel" id="toMap"><img alt=""><span>Karte</span></button></div></div>
-<div class="panel" id="setup"><div class="kasten"><h1 id="st"></h1><button data-o="muted">Ton<i></i></button><button data-o="still">Vibration<i></i></button><button data-o="fps">Bildrate anzeigen<i></i></button><button id="daten">Spieldaten teilen<span></span></button><p id="ver"></p><button class="los" id="back"></button><button id="neustart">Neu starten</button><button id="quit">Aufgeben</button></div></div>
+<div class="panel" id="end"><h1 id="et"></h1><div class="stars" id="stars"></div><div id="bilanz"><p id="es"></p><p id="loot"></p><p id="tip"></p><div id="ez"></div><div id="urteil"><button data-u="-1">zu leicht</button><button data-u="0">gut so</button><button data-u="1">zu schwer</button></div></div><div id="efuss"><button class="kachel" id="toTroops"><img alt=""><span>Truppen</span></button><button class="los" id="again"></button><button class="kachel" id="toMap"><img alt=""><span>Karte</span></button></div></div>
+<div class="panel" id="setup"><div class="kasten"><h1 id="st"></h1><div id="wahlen"><button data-o="muted">Ton<i></i></button><button data-o="still">Vibration<i></i></button><button data-o="fps">Bildrate anzeigen<i></i></button><button id="daten">Spieldaten teilen<span></span></button><p id="ver"></p><button id="vorn">Ganz von vorn anfangen</button><button class="los" id="back"></button><button id="neustart">Neu starten</button><button id="quit">Aufgeben</button></div><div id="sicher" hidden><p>Alle Level, Truppen, Münzen und Runen werden gelöscht. Das lässt sich nicht zurückholen.</p><button class="los rot" id="ja">Alles löschen</button><button id="nein">Doch nicht</button></div></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
