@@ -1,5 +1,6 @@
 import './style.css'
 declare const __V__: number // Versionsnummer aus app/version.json, eingesetzt beim Bauen
+import { wache } from './passt'
 import { rege, ruhig, type Regung } from './regung'
 import { CFG, META, RUNES, RUNEN_AB, HERZ_RUHE, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
 import { FELD, bau, levelFor, zaeher } from './hand.ts'
@@ -42,6 +43,7 @@ let shown = 0, pop = 0, hurtV = 0, freeze = 0, endTimer = 0, ended = false, last
 snd.setMuted(save.muted)
 
 // ── Schwebende Zahlen (Pool) ──
+wache([...document.querySelectorAll('.panel'), $('#bn')])
 const floats = Array.from({ length: 14 }, () => { const el = document.createElement('div'); el.className = 'float'; $('#hud').append(el); return { el, t: 9, x: 0, y: 0 } })
 const messer = document.createElement('canvas').getContext('2d')!, breit = new Map<string, number>()
 function float(text: string, x: number, f: number, color: string, size = 28) {
@@ -173,7 +175,7 @@ const runeBild = (k: string) => `<img src="${img[`./gfx/rune-${k}.webp`]}" alt="
 const heute = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() }
 let tagLauf = false
 const tagLevel = () => { let h = heute(); h = Math.imul(h ^ (h >>> 9), 2654435761) >>> 0; return 111 + h % FELD }
-const lauf = (): Level => tagLauf ? { ...levelFor(tagLevel(), done() > 30 ? 2 : done() > 12 ? 1 : 0), n: 0 } : levelOf(save.cur)
+const lauf = (): Level => tagLauf ? { ...levelFor(tagLevel(), done() > 30 ? 2 : done() > 12 ? 1 : 0, true), n: 0 } : levelOf(save.cur)
 /** Überlebende des letzten Siegs ziehen innerhalb eines Ortes mit */
 const mitN = () => !tagLauf && save.mit.n === save.cur ? save.mit.k : 0
 const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.filter(r => r !== 'herz' || !save.ruh).map(r => [r, 1])) })
@@ -233,7 +235,7 @@ function finish() {
   if (win && save.ruh) save.ruh--
   if (win && !tagLauf) {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
-    if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
+    if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n % ANZAHL + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
     save.cur = d + 1; save.stufe = 0
     if (first) { const besNeu = ({ 8: 'damm', 14: 'dorf', 26: 'friedhof', 35: 'mine', 42: 'verlies', 50: 'burg' } as Record<number, PlaceId>)[n]; if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } if (besNeu) save.neu.push('bes' + besNeu); for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) { save.neu.push(k); save.lv[k] = Math.max(save.lv[k], Math.round(save.squad.reduce((s, q) => s + save.lv[q], 0) / save.squad.length) - 1) } // Neue sind fast so gut wie die alten, sonst nähme sie keiner mit
       for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor && !save.alt.includes(r)) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
@@ -439,7 +441,7 @@ const fpsEl = $('#fps'), showFps = () => { fpsEl.hidden = !save.fps }; showFps()
 // Einstellungen, im Lauf zugleich Pause
 const running = () => (game.phase === 'run' || game.phase === 'boss') && !view.stage
 function setup(on: boolean) {
-  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} Läufe` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
+  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
 }
 const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })

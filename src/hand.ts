@@ -195,8 +195,9 @@ function tagwerk(n: number): Hand {
   return { n: n + 100, name: `${L.name} ${WO[pl]}`, idee: L.idee, place, mood: (['gold', 'nacht', 'regen', 'mittag', 'glut', 'nebel', 'abend', 'morgen'] as MoodId[])[(i * 5 + 1) % 8], end: L.ends[i % 2], hard: 1, rough: 1.05, start: los, at: L.first[0] === 'karren' ? 30 : 20, beats }
 }
 /** Level nach Nummer. stufe = freiwillige Schädelstufe 0 bis 3 */
-export function levelFor(n: number, stufe = 0): Level {
-  const i = n > 100 ? n : (n - 1) % ANZAHL + 1, k = (haerte as Record<string, number>)[i] ?? .6, runde = n > 100 ? 0 : Math.floor((n - i) / ANZAHL), t = stufe + runde * 1.5
+/** tag = Tagesschlacht, Nummern 111 bis 140. Ohne tag ist n immer ein Feldzug-Level, auch jenseits von 100 in der zweiten Runde */
+export function levelFor(n: number, stufe = 0, tag = false): Level {
+  const i = tag ? n : (n - 1) % ANZAHL + 1, k = (haerte as Record<string, number>)[i] ?? .6, runde = tag ? 0 : Math.floor((n - i) / ANZAHL), t = stufe + runde * 1.5
   const L = handmade(bau(i), k * (1 + .22 * t)); return { ...L, n, horde: 1 + .22 * t, power: L.power * (1 + .12 * t), rough: L.rough * (1 + .12 * t) }
 }
 /** Wer stärker ausgebaut ist als für das Level gedacht, trifft auf zähere Gegner. Aufwerten lohnt trotzdem */
