@@ -202,6 +202,11 @@ export function levelFor(n: number, stufe = 0, tag = false): Level {
 }
 /** Wer stärker ausgebaut ist als für das Level gedacht, trifft auf zähere Gegner. Aufwerten lohnt trotzdem */
 /** serie = neue Level in Folge ohne Niederlage: ab dem dritten Sieg am Stück kommen stärkere Horden, höchstens um ein Drittel. Eine Niederlage halbiert das */
+/** Wer am selben Level hängt, bekommt ab der vierten Runde schwächere Horden: je Niederlage 10 % weniger, höchstens 40 % */
+export function nachsicht(L: Level, pech: number): Level {
+  const f = 1 - .1 * Math.min(4, Math.max(0, pech - 2))
+  return f === 1 ? L : { ...L, power: L.power * f, horde: (L.horde ?? 1) * f, rough: L.rough * f, end: { ...L.end, hp: Math.round(L.end.hp * f) }, events: L.events.map(e => e.type === 'guard' || e.type === 'flee' ? { ...e, hp: Math.round(e.hp * f) } : e) }
+}
 export const antrieb = (serie: number) => Math.min(6, Math.max(0, serie - 1)) * .055
 export function zaeher(L: Level, m: Meta, nr = L.n, serie = 0): Level {
   const typ = 1 + .1 * (typLv(Math.max(1, nr)) - 1), own = m.squad.reduce((s, k) => s + 1 + .1 * (m.lv[k] - 1), 0) / m.squad.length, e = Math.max(0, own / typ - 1) * (nr < 7 ? 1.7 : 1.08) + antrieb(serie), k = 1 + Math.max(0, own / typ - 1) + antrieb(serie) * .5
