@@ -11,7 +11,7 @@ import orte from './karte.json'
 import { lane } from '../tests/bots.ts'
 import { Game, type Cause, type Panel } from './game.ts'
 import { View } from './view.ts'
-import { Sound } from './audio.ts'
+import { Sound, type Stueck } from './audio.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 // ── Spielstand ── bleibt auf dem Gerät. stars[n-1] = Sterne je Level, frei = Truppen aus dem alten Feldzug, mit = Überlebende fürs nächste Level, neu = noch zu zeigende Neuheiten
@@ -141,6 +141,7 @@ game.emit = (e, x, f, n, ref) => {
     case 'streak': if (n % 100 || performance.now() - streakT < 3000) break; streakT = performance.now(); float(n + ' besiegt!', 0, game.dist + 13, '#fff', 42); break
     case 'bossIn': $('#bn').textContent = game.boss!.name; $('#top').classList.add('off'); bossEl.classList.add('on'); if (game.boss!.kind === 'horde') break; view.shake(.6); buzz([30, 380, 30, 380, 40]); fx.dust(x, -f, 18, 10, 1.6); fx.decal('crack', x, -f + 1, 8, 0xffffff, .9); break
     case 'roar': view.shake(.85); view.punch(.9); for (let k = 0; k < 4; k++) setTimeout(() => fx.wave(x, -f, 5 + k * 2, 0xffa070, .6, .8), k * 110); fx.dust(x, -f, 16, 13, 1.4); buzz(120); break
+    case 'zacken': view.zacken(x, f); fx.light(x, -f, 9, 0xff7a2e, .5); fx.wave(x, -f, 4.4, 0xffb870, .4, .6); fx.decal('crack', x, -f - 1.6, 4.4, 0xffffff, .6); fx.decal('crack', x, -f + 1.6, 4.4, 0xffffff, .6); fx.chips(x, .3, -f, 14, [3, 4, 4], 10, .75); fx.dust(x, -f, 9, 8, .9); view.bossSlam(); view.shake(1); view.punch(1); view.tilt(x > 0 ? .04 : -.04); flash(.22, '#ffd0a0'); freeze = .06; buzz(n > 0 ? [70, 30, 50] : 40); if (!n) float('Ausgewichen!', game.x, game.dist - 3.5, '#c8ff8a', 32); break
     case 'slam': case 'half': view.bossSlam(); view.shake(1); view.punch(1); view.tilt(x > 0 ? .045 : -.045); flash(.3, '#ffe0b0'); freeze = .075; buzz(n > 0 ? [70, 30, 50] : 40)
       if (e === 'slam') fx.slam(x, -f); else { fx.slam(x, -f - 7, .8); for (let i = 0; i < 9; i++) fx.eruption(x + (i % 2 ? 1 : -1) * (.7 + Math.random() * .7), -(f + 7 - i * 1.7), i * .035) }
       if (!n) float('Ausgewichen!', game.x, game.dist - 3.5, '#c8ff8a', 32); break
@@ -180,7 +181,8 @@ function reset() {
   for (const f of floats) f.t = 9
   for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.musikstueck = null
 }
-function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.play('los'); snd.leise(false); snd.musikstueck = ortNr() % 2 ? 'gasthof' : 'marsch'; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
+const MUSIK: Record<PlaceId, Stueck> = { damm: 'marsch', dorf: 'gasthof', friedhof: 'gruft', mine: 'berge', verlies: 'kerker', burg: 'burg' } // jedes Gebiet klingt anders
+function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(); anfang(game, metaNow(), __V__, tagLauf ? 9 : save.stufe); view.stage = false; page0(''); snd.play('los'); snd.leise(false); snd.musikstueck = MUSIK[game.level.place ?? 'damm']; if (!done()) { sheet('hint', true); setTimeout(() => sheet('hint', false), 3200) } }
 /** Vorne = das erste Level, das noch nicht geschafft ist. Startbild und „Los!“ zeigen immer darauf, ältere Level spielt man über die Karte */
 const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { save.cur = vorne(); save.stufe = 0; store() } }
 /** Herbert sagt auf dem Startbild etwas: Sprechblase, dazu die Stimme. Reihenfolge wie h-hallo0 bis 3 */
@@ -234,7 +236,7 @@ const starRow = (n: number) => [1, 2, 3].map(i => `<svg class="${i <= n ? 'y' : 
 const WHY: Record<Cause, [string, string]> = {
   foe: ['Gegner', 'Deine Armee war zu klein. Nimm am Anfang die Tore, die am meisten bringen.'], gate: ['Rote Tore', 'Halbiert wird die ganze Armee. Früh auf die andere Seite.'], saw: ['Sägen', 'Warte, bis das Blatt zur Seite fährt, dann dahinter vorbei.'], rock: ['Felsen', 'Die rote Spur zeigt, wo der Felsen rollt.'], fire: ['Feuerroste', 'Sie glühen kurz vor, bevor sie brennen.'],
   fence: ['Sperren', 'Früh darauf schießen oder um sie herum.'], barrel: ['Gerammte Fässer', 'Nur ansteuern, was du rechtzeitig zerschießen kannst.'], bomb: ['Pulverfässer', 'Fässer und Sprengmeister von weitem treffen oder Abstand halten.'], log: ['Rollende Stämme', 'Die rote Fläche meiden. Die Lücke wechselt jedes Mal die Seite.'], pit: ['Offene Gräber', 'Die ganze Breite der Armee muss vorbeipassen. Auf dem Steg in der Mitte bleiben.'],
-  hex: ['Flüche', 'Raus aus dem lila Kreis oder den Hexer zuerst treffen.'], guard: ['Der Wächter', 'Er bricht durch, wenn er zu langsam fällt. Du brauchst vorher mehr Leute.'], chase: ['Seelensturm', 'Er holt auf, sobald dich eine Horde bremst. Fässer sprengen und stärker ankommen.'], kugel: ['Eisenkugeln', 'Der Kugelschwinger zielt dorthin, wo du stehst. Raus aus der roten Fläche oder ihn zuerst treffen.'], boss: ['Der Boss', 'Rote Flächen verlassen, bevor sie sich füllen.'],
+  hex: ['Flüche', 'Raus aus dem lila Kreis oder den Hexer zuerst treffen.'], guard: ['Der Wächter', 'Blitzt es unter dir aus dem Boden, sofort zur Seite. Und er bricht durch, wenn er zu langsam fällt.'], chase: ['Seelensturm', 'Er holt auf, sobald dich eine Horde bremst. Fässer sprengen und stärker ankommen.'], kugel: ['Eisenkugeln', 'Der Kugelschwinger zielt dorthin, wo du stehst. Raus aus dem Schatten oder ihn zuerst treffen.'], boss: ['Der Boss', 'Rote Flächen verlassen, bevor sie sich füllen.'],
   gitter: ['Fallgitter', 'Es zittert kurz, bevor es fällt. Dann durch die offene Seite.'], axt: ['Pendeläxte', 'Lauf auf der Seite vorbei, von der die Axt gerade wegschwingt.'], platte: ['Bröckelnder Boden', 'Eine Platte hält nur kurz. Bleib in Bewegung und wechsle auf eine heile.'], bruecke: ['Die Zugbrücke', 'Sobald die Zahl erscheint, läuft die Zeit. Lass Beute lieber liegen.'], reiter: ['Sturmreiter', 'Er zielt auf dich und legt sich dann fest. Erst im letzten Moment ausweichen.'],
   shot: ['Beschuss', 'Bleib in Bewegung. Jeder Schuss zielt auf den Punkt, an dem du gerade stehst.'], breach: ['Durchbruch', 'Bei drei Bahnen: rechtzeitig dorthin wechseln, wo die Horde durchkommt.'], cart: ['Pulverkarren', 'Er platzt, wenn die Armee zu viele Treffer kassiert.'],
 }
@@ -253,7 +255,7 @@ const BES: Record<PlaceId, { name: string; text: string }> = {
   dorf: { name: 'Stammträger', text: 'Er lässt dir seinen Baumstamm entgegenrollen. Weich zur Seite aus, dann ist er harmlos.' },
   friedhof: { name: 'Wiedergänger', text: 'Fällt er um, steht er noch einmal auf. Bleib nicht auf ihm stehen.' },
   mine: { name: 'Sprengmeister', text: 'Er platzt, wenn er fällt. Triff ihn früh, dann reißt er seine eigenen Leute mit.' },
-  verlies: { name: 'Kugelschwinger', text: 'Seine Eisenkugel trifft die rote Fläche. Weich aus oder erledige ihn, bevor er zuschlägt.' },
+  verlies: { name: 'Kugelschwinger', text: 'Seine Eisenkugel trifft dort, wo der Schatten liegt. Weich aus oder erledige ihn, bevor er zuschlägt.' },
   burg: { name: 'Bannerträger', text: 'Unter seinem Banner halten alle mehr als doppelt so viel aus. Hol zuerst ihn.' },
 }
 /** Womit man rechnen muss, in höchstens zwei kurzen Schildern */

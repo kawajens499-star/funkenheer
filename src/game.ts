@@ -9,7 +9,7 @@ export interface Panel { def: PanelDef; x0: number; x1: number; value: number; a
 export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall' | 'gitter' | 'axt' | 'platte' | 'bruecke' | 'reiter'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
 export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
-export type EvName = 'bier' | 'suppe' | 'horn' | 'hornStoss' | 'balliste' | 'bolzen' | 'gitter' | 'axt' | 'knirsch' | 'bricht' | 'bruecke' | 'brueckeZu' | 'reiterIn' | 'reiter' | 'kugel' | 'wieder' | 'wurf' | 'besIn' | 'besTot' | 'schlag' | 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
+export type EvName = 'zacken' | 'bier' | 'suppe' | 'horn' | 'hornStoss' | 'balliste' | 'bolzen' | 'gitter' | 'axt' | 'knirsch' | 'bricht' | 'bruecke' | 'brueckeZu' | 'reiterIn' | 'reiter' | 'kugel' | 'wieder' | 'wurf' | 'besIn' | 'besTot' | 'schlag' | 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
 export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart' | 'kugel' | 'gitter' | 'axt' | 'platte' | 'bruecke' | 'reiter'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
 
@@ -555,7 +555,7 @@ export class Game {
           e.push *= Math.exp(-9 * dt); e.f += (e.push - sp) * dt
           if (e.kind === 'guard') {
             if (!this.elite && df < 21) { this.elite = e; this.wut = 0; this.emit('guardIn', e.x, e.f, 0, e) }
-            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 0, e) }
+            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 3, e) }
           }
           if (df < (e.kind === 'runner' ? 24 : 16) && e.kind !== 'shaman') e.x += clamp(this.mx - e.x, -1, 1) * (e.kind === 'runner' ? 2.6 : 1.5) * dt
           if (e.kind === 'shaman' && df < CFG.hex.range && df > 3 && (e.cast -= dt) <= 0) { e.cast = CFG.hex.every; this.zones.push({ kind: 'hex', x: this.mx, f: this.dist, r: CFG.hex.radius, x0: 0, x1: 0, t: 0, dur: CFG.hex.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 1, e) }
@@ -673,6 +673,8 @@ export class Game {
   }
 
   // ── Warnflächen ──
+  /** Schlag aus dem Boden (Wächter und Endgegner). Alles andere fällt wirklich von oben und wirft einen Schatten */
+  ausBoden(z: Zone) { return z.kind === 'slam' && (z.owner ? this.elite?.id === z.owner : !!this.boss && this.boss.kind !== 'fort') }
   private inZone(z: Zone) {
     let n = 0
     // Nahkämpfer zählen an ihrem Platz in der Formation mit: auch wer vorne kämpft, muss ausweichen
@@ -685,12 +687,12 @@ export class Game {
       const z = this.zones[i]; z.t += dt
       if (z.kind === 'hex') { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner)) { this.zones.splice(i, 1); continue } } // Hexer tot: Fluch erlischt
       else if (z.owner) { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner && e.hp > 0)) { this.zones.splice(i, 1); continue } }
-      const kugel = !!z.owner && z.kind === 'slam' && this.elite?.id !== z.owner
+      const kugel = !!z.owner && z.kind === 'slam' && this.elite?.id !== z.owner, erde = this.ausBoden(z)
       const inside = this.inZone(z); if (inside > this.units.length * .25) z.lastIn = z.t
       if (z.t < z.dur) continue
       this.zones.splice(i, 1); if (b && !z.owner && z.kind !== 'shot' && b.mode !== 'dead') { b.mode = 'idle'; b.t = 0; if (z.kind === 'lane') b.lunge = 1; if (b.kind !== 'fort') for (const u of this.units) if (u.out && !u.tgt) u.hp -= C.stomp }
       const win = CFG.perfect.window + .08 * this.rune('rausch'), perfect = !inside && z.dur - z.lastIn < win
-      this.emit(kugel ? 'kugel' : z.kind, z.x, z.f, perfect ? -1 : inside)
+      this.emit(kugel ? 'kugel' : erde ? 'zacken' : z.kind, z.x, z.f, perfect ? -1 : inside)
       this.cause = z.kind === 'shot' ? 'shot' : z.kind === 'hex' ? 'hex' : kugel ? 'kugel' : z.owner ? 'guard' : 'boss'
       if (inside) this.lose(Math.ceil(this.count * inside / this.units.length * Math.min(.95, this.rough * (z.kind === 'hex' ? CFG.hex.share : z.kind === 'shot' ? CFG.siege.share : kugel ? CFG.bes.kugelTeil : C[z.kind].share))), z.x, z.f)
       else if (perfect) this.perfekt(); if (inside) this.serie = 0

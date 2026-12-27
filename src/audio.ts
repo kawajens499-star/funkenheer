@@ -2,8 +2,8 @@
 const files = import.meta.glob('./sfx/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>
 const stuecke = import.meta.glob('./sfx/musik/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>
 const roh = (url: string) => { const bin = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a.buffer }
-export type Stueck = 'lager' | 'marsch' | 'gasthof' | 'schlacht'
-const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, schlacht: .46 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
+export type Stueck = 'lager' | 'marsch' | 'gasthof' | 'gruft' | 'berge' | 'kerker' | 'burg' | 'schlacht'
+const LAUT: Record<Stueck, number> = { lager: .7, marsch: .4, gasthof: .4, gruft: .44, berge: .4, kerker: .44, burg: .43, schlacht: .46 }, RAND = .2 // die Dateien haben vorn und hinten je .2 s Überlappung für eine nahtlose Schleife
 interface Opt { nr?: number; v?: number; rate?: number; pan?: number; at?: number; big?: boolean }
 const semi = (n: number) => 2 ** (n / 12)
 
@@ -183,10 +183,11 @@ export class Sound {
       // ── Boss ──
       case 'bossIn': this.duck(.6, .5); for (let i = 0; i < 4; i++) this.s('slam', { v: .22 + i * .07, rate: 1.15, at: i * .42, big: true }); this.herbert('boss', 3, 1.9); break
       case 'roar': this.duck(.5, .5); this.s('troll', { v: .7, rate: n ? .94 : 1, big: true }); break
+      case 'zacken': this.duck(.55, .3); this.s('erupt', { v: .6, big: true }); this.s('brocken', { v: .42, rate: .8, big: true }); this.s('crack', { v: .3, at: .04, rate: .8, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
       case 'slam': case 'lane': case 'half': this.duck(.6, .25); this.s('brocken', { v: .38, rate: .92, big: true }); this.s('slam', { v: .28, big: true }); if (k === 'half') this.s('erupt', { v: .45, at: .03, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
       case 'bossDead': this.duck(.4, .9); this.s('troll', { v: .6, rate: 1.1, big: true }); for (let i = 0; i < 4; i++) this.s('boom', { v: .4, rate: 1 + i * .06, at: .1 + i * .2, big: true }); this.s('crack', { v: .5, at: .7, big: true }); this.ruf('jubel', .65, 0, 1); break
       // ── Oberfläche, Anfang und Ende ──
-      case 'warn': if (n === 2) { if (this.gate('fall', .3)) { this.duck(.75, .5); this.s('fall', { v: .4, rate: .9 * r(.05), pan, big: true }) } } else if (n === 1) this.s('hex', { v: .2, rate: 1.15, pan, big: true }); else this.s('warn', { v: .42, rate: r(.08), big: true }); break // Brocken in der Luft, Hexer, Boss holt aus
+      case 'warn': if (n === 2) { if (this.gate('fall', .3)) { this.duck(.75, .5); this.s('fall', { v: .4, rate: .9 * r(.05), pan, big: true }) } } else if (n === 1) this.s('hex', { v: .2, rate: 1.15, pan, big: true }); else if (n === 3) { this.s('warn', { v: .3, rate: r(.08), big: true }); this.s('brocken', { v: .3, rate: .55, big: true }) } else this.s('warn', { v: .42, rate: r(.08), big: true }); break // Brocken in der Luft, Hexer, Boss holt aus
       case 'gateBad': this.duck(.6, .2); this.s('gateBad', { v: .6, big: true }); break
       case 'sternWeg': this.s('kichern', { v: .4, big: true }); break // ein Gegner kichert, wenn ein Stern weg ist
       case 'ui': this.s('wood', { v: .28, rate: 1.5, big: true }); break

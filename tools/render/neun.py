@@ -125,3 +125,18 @@ if job == 'reiter': # schwarzes Schlachtross im Galopp mit gepanzertem Reiter, L
         for o_ in s.objects: o_.select_set(False)
         camera(46, 7.2, 480, 480, (0, 0, 1.6), -26); render(f'{OUT}fig/item-reiter-{i:02d}.png')
         if len(sys.argv) > 2: break
+
+if job == 'zacke': # Felszacken brechen aus dem Boden, drei Formen, Spitzen glühen am Fuß
+    stein = mat('fels', 0x4d4458, .85, col2=0x9a8a92, noise=.4, noise_scale=1.6); erde = mat('erde', 0x3a2a26, .95, col2=0x6a4a38, noise=.4, noise_scale=3)
+    for k in range(3):
+        random.seed(11 + k * 7); T = []
+        for i, (x, y, h, r) in enumerate([(0, 0, 2.7, .62), (-.72, .1, 1.7, .44), (.7, -.05, 1.95, .46), (-.3, -.5, 1.2, .36), (.42, -.55, 1.0, .32)]):
+            h *= random.uniform(.85, 1.15); o = put('cone', stein, (x, y, h / 2 - .15), (random.uniform(-.12, .12) - y * .2, x * .38 + random.uniform(-.1, .1), random.random() * 3), vertices=5 + i % 2, radius1=r, radius2=.03, depth=h, bev=.05); T.append(o)
+        for i in range(9): a = i / 9 * math.tau; q = random.uniform(.2, .34); T.append(put('ico_sphere', (erde, stein)[i % 2], (math.cos(a) * 1.05, math.sin(a) * .8, .08), (random.random() * 3,) * 3, (q, q, q * .8), subdivisions=1))
+        for i in range(6): a = i / 6 * math.tau + .4; T.append(put('uv_sphere', glut, (math.cos(a) * .72, math.sin(a) * .55, .02), scale=(.2, .16, .1)))
+        shot('zacke', k, 42, 4.2, 300, 1.1); [bpy.data.objects.remove(q) for q in T]
+if job == 'eisenkugel': # Stachelkugel des Kugelschwingers mit Kettenrest
+    put('uv_sphere', iron, (0, 0, 1), radius=.72, segments=28, ring_count=16); n = 20
+    for i in range(n): z = 1 - 2 * (i + .5) / n; a = i * 2.39996; d = Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)); put('cone', steel, Vector((0, 0, 1)) + d * .84, d.to_track_quat('Z', 'Y').to_euler(), vertices=6, radius1=.15, radius2=0, depth=.42)
+    for i in range(4): put('torus', steel, (0, .3 + i * .24, 1.75 + i * .2), (.8, 0, i % 2 * 1.57), major_radius=.15, minor_radius=.045)
+    shot('eisenkugel', 0, 45, 3.6, 240, 1.15)

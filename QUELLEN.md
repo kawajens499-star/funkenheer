@@ -3,6 +3,7 @@ Klänge: geschichtet aus "FilmCow Recorded SFX" (https://filmcow.itch.io/filmcow
 ## Musik und Stimmen
 Alle CC0 (gemeinfrei, auch kommerziell) von OpenGameArt, bezogen über die Sammlung zuujis-cc0 auf GitHub.
 - Menü: "Medieval: The Bard's Tale" (opengameart.org/content/medieval-the-bards-tale). Märsche: "Medieval: King's Feast" (…/medieval-kings-feast) und "Medieval: The Old Tower Inn" (…/medieval-the-old-tower-inn). Finale: "Medieval: Battle" (…/medieval-battle)
+- Musik je Gebiet: Berge "Medieval: Exploration" von RandomMind (…/medieval-exploration), Friedhof "The March of Devils Dome" von Eldritch Grim (…/the-march-of-devils-dome), Verlies "Catacombs Chanting Loop" von beardalaxy (…/catacombs-chanting-loop), Burg "Knight Templar" von iamoneabe (…/knight-templar-0). Schleifen geschnitten mit tools/musik
 - Herberts Stimme: künstlich erzeugt mit Qwen3-TTS (huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base und -VoiceDesign, Apache 2.0), keine echte Person. Vorlage tools/herbert.wav, Sätze und Bearbeitung in tools/stimme.py
 - Rufe der Truppe: "Voice Clip Pack: Male Adventurer (RPG)" (…/voice-clip-pack-male-adventurer-rpg). Jubel: "Cheers" (…/cheers-0)
 - Gegner: "80 CC0 creature SFX" (…/80-cc0-creature-sfx), "Goblins Sound Pack" (…/goblins-sound-pack), "Tiny Creatures Sounds" (…/tiny-creatures-sounds)
