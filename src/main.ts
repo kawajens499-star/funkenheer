@@ -18,7 +18,7 @@ import { Sound, type Stueck } from './audio.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
 // ── Spielstand ── bleibt auf dem Gerät. stars[n-1] = Sterne je Level, frei = Truppen aus dem alten Feldzug, mit = Überlebende fürs nächste Level, neu = noch zu zeigende Neuheiten
-const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, sr: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], alt: [] as RuneId[], ruh: 0, rv: 0, tv: 1, ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
+const leer = () => ({ ...newMeta(), stars: [] as number[], coins: 0, fz: 0, sr: 0, frei: [] as TroopId[], mit: { n: 0, k: 0 }, neu: [] as string[], muted: false, still: false, fps: false, cur: 1, stufe: 0, sk: [] as number[], aktiv: [] as RuneId[], alt: [] as RuneId[], ruh: 0, serie: 0, rv: 0, tv: 1, ziele: [] as Ziel[], fertig: {} as Record<string, number>, tag: { d: 0, best: 0, sieg: 0 } })
 const save = leer()
 try { const old = JSON.parse(localStorage.getItem('funkenheer.v2') ?? 'null') ?? (({ muted, fps }) => ({ muted: !!muted, fps: !!fps }))(JSON.parse(localStorage.getItem('funkenheer.v1') ?? '{}')); Object.assign(save, old); save.lv = { ...newMeta().lv, ...save.lv }; save.squad = save.squad.filter(k => k in TROOPS); if (!save.squad.length) save.squad = ['bow']; save.ziele = save.ziele.filter(z => z.id in ZIELE)
   // Ab Version 6 zählen Treffer statt Heeresgröße: geschaffte Level bleiben geschafft, der zweite und dritte Stern sind neu zu holen
@@ -180,7 +180,7 @@ const lauf = (): Level => tagLauf ? { ...levelFor(tagLevel(), done() > 30 ? 2 : 
 const mitN = () => !tagLauf && save.mit.n === save.cur ? save.mit.k : 0
 const metaNow = (): Meta => ({ squad: save.squad, lv: save.lv, camp: save.camp, runes: Object.fromEntries(save.aktiv.filter(r => r !== 'herz' || !save.ruh).map(r => [r, 1])) })
 function reset() {
-  paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur), L = { ...L0, mit: mitN() }
+  paused = false; ende(game, true); const meta = metaNow(), L0 = zaeher(lauf(), meta, tagLauf ? Math.min(25, done() + 1) : save.cur, tagLauf || save.cur < vorne() ? 0 : save.serie), L = { ...L0, mit: mitN() }
   game.reset(L, meta); view.squad = save.squad; view.reset(); view.setMood(L.mood, L.bossAt, L.tor); view.strecke(L); void view.setPlace(L.place ?? 'damm'); ended = false; jetztN = 3; zeigeSterne(); endTimer = 0; slowmo = freeze = 0; shown = game.count; hurtV = 0; lostSum = 0; drag = null; gross = 0
   for (const f of floats) f.t = 9
   for (const id of ['end', 'runes', 'setup']) sheet(id, false); bossEl.classList.remove('on'); $('#top').classList.remove('off'); snd.musikstueck = null
@@ -233,6 +233,7 @@ function finish() {
   if (win) { zaehle('stern', Math.max(0, stars - had)); if (!game.lost.gate) zaehle('rein') } zaehle('gross', gross); ende(game)
   save.coins += coins; if (tagLauf) { if (save.tag.d !== heute()) { save.tag.d = heute(); save.tag.best = 0 } if (win) { save.tag.best = Math.max(save.tag.best, game.count); save.tag.sieg = heute() } }
   if (win && save.ruh) save.ruh--
+  if (first) save.serie = Math.min(7, save.serie + 1); else if (!win && !tagLauf) save.serie >>= 1
   if (win && !tagLauf) {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
     if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n % ANZAHL + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }

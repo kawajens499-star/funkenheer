@@ -17,10 +17,10 @@ def frames(job, a):
         at = {'sword': '2H_Melee_Attack_Spin', 'knight': '1H_Melee_Attack_Slice_Horizontal', 'mage': 'Spellcast_Shoot'}[job]; id = {'sword': '2H_Melee_Idle', 'knight': 'Blocking', 'mage': 'Idle'}[job]
         up = {'sword': None, 'knight': 'Blocking', 'mage': None}[job]; return {'run@57': R(8, up, 3), 'hit@57': seq(at, 7, .8, .12), 'stand@57': R(4, None, 0, id), 'cheer@57': R(6, None, 0, 'Cheer'), 'die@57': seq('Death_A', 6)}
     if job == 'x':
-        h = {'damm': 'Dualwield_Melee_Attack_Chop', 'dorf': 'Throw', 'friedhof': '1H_Melee_Attack_Chop', 'mine': '1H_Melee_Attack_Chop', 'verlies': '2H_Melee_Attack_Spin', 'burg': '1H_Melee_Attack_Slice_Diagonal'}[ort]; d = 'Death_C_Skeletons' if ort == 'friedhof' else 'Death_A'
+        h = {'damm': 'Dualwield_Melee_Attack_Chop', 'dorf': 'Throw', 'friedhof': '1H_Melee_Attack_Chop', 'mine': '1H_Melee_Attack_Chop', 'verlies': '2H_Melee_Attack_Spin', 'burg': '1H_Melee_Attack_Slice_Diagonal'}[ort]; d = 'Death_A'
         if ort == 'damm': w = a['Walking_A']; return {'run@50': [(w, w.frame_range[1] * (i / 6 % 1), None, 0) for i in range(12)], 'die@50': seq('Death_A', 7)}
         r = {'run@50': R(8, None, 0, 'Running_A' if ort != 'dorf' else 'Walking_A'), 'hit@50': seq(h, 7, .85, .08), 'die@50': seq(d, 7)}
-        if ort == 'friedhof': r['auf@50'] = seq('Death_C_Skeletons_Resurrect', 8)
+        if ort == 'friedhof': r['auf@50'] = seq('Death_A', 8)[::-1] # steht so auf, wie er gefallen ist
         return r
     if job == 'o': return {'run@50': R(8), 'hit@50': seq('Unarmed_Melee_Attack_Punch_A', 7, .85, .08), 'wurf@50': seq('Throw', 6, .8, .3), 'die@50': seq('Death_A', 7)}
     if job == 'shield': return {'run@50': R(8, 'Blocking', 3, 'Walking_A'), 'hit@50': seq('1H_Melee_Attack_Chop', 6, .8, .1), 'die@50': seq('Death_A', 6)}

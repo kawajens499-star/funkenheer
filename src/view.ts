@@ -27,7 +27,7 @@ import props6 from './gfx/props-burg.webp'
 import bossUrl from './gfx/bossTex.webp'
 T.ColorManagement.enabled = false // Farben sind schon fertig berechnet und werden unverändert ausgegeben
 
-interface Rag { on: boolean; kind: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rot: number; vr: number; t: number }
+interface Rag { on: boolean; fall: number; kind: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rot: number; vr: number; t: number }
 interface Packed { s: number; p: string; u: string; i: string; w: boolean; o?: number[] }
 /** Weiche, gewachsene Flächen statt gestochener Kanten: Bild mit seiner verwaschenen Fassung mischen, Fugen leicht verziehen, große Farbflecken, wandernde Lichtflecken wie unter Bäumen */
 const RAU = (() => {
@@ -121,7 +121,7 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); this.r.outputColorSpace = T.LinearSRGBColorSpace; this.maxPx = Math.min(devicePixelRatio || 1, 3)
-    for (let i = 0; i < 170; i++) this.rags.push({ on: false, kind: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vr: 0, t: 0 }); let q = 1; try { q = Math.min(QUALITY.length - 1, Math.max(0, +(localStorage.getItem('funkenheer.q') ?? 1) || 0)) } catch { /* egal */ } this.setQuality(q)
+    for (let i = 0; i < 170; i++) this.rags.push({ on: false, fall: 0, kind: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vr: 0, t: 0 }); let q = 1; try { q = Math.min(QUALITY.length - 1, Math.max(0, +(localStorage.getItem('funkenheer.q') ?? 1) || 0)) } catch { /* egal */ } this.setQuality(q)
   }
   async load() {
     const [castle, boss, door] = await Promise.all([castleUrl, bossUrl, doorUrl].map(u => loadTexture(u))); await loadSprites()
@@ -202,7 +202,7 @@ export class View {
   project(x: number, y: number, f: number) { this.v.set(x, y, -f).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight } }
   ragdoll(kind: string, x: number, f: number, power = 1, vx = rand(-3.5, 3.5)) {
     const r = this.rags.find(r => !r.on) ?? this.rags[Math.floor(Math.random() * this.rags.length)], q = power * rand(.45, 1.35), own = kind in SPRITE, v = own ? SPRITE[kind as TroopId] : kind === 'bes0' ? 'o' : kind === 'bes_dorf0' ? 'o_dorf' : kind.startsWith('bes_') ? 'x_' + kind.slice(4) : FOE[kind] ?? (Math.random() < .5 ? 'g1' : Math.random() < .7 ? 'g0' : 'g2')
-    Object.assign(r, { on: true, kind: v, x, y: .05, z: -f, vx: vx * q, vy: rand(4, 9.5) * q, vz: (own ? 1 : -1) * rand(3, 9) * q, rot: 0, vr: kind === 'brute' ? rand(-1, 1) : rand(-9, 9), t: 0 })
+    const schwer = kind === 'brute' || kind.startsWith('bes'); Object.assign(r, { on: true, fall: 0, kind: v, x, y: .05, z: -f, vx: vx * q, vy: schwer ? rand(2, 3.6) : rand(4, 9.5) * q, vz: (own ? 1 : -1) * rand(3, 9) * q * (schwer ? .5 : 1), rot: 0, vr: schwer ? rand(-1, 1) : rand(-9, 9), t: 0 }) // die Großen kippen schwer um, statt durch die Luft zu segeln
   }
 
   /** Startbild: tiefe Kamera, leere Straße, Burg im Blick */
@@ -249,16 +249,17 @@ export class View {
         const a = E[X + '-run'], q = g.time / CFG.bes.schlag, st = Math.max(0, 1 - (q % 1) * 5), f = e.flash; G.put(sh, e.x + .14, .02, -e.f, 2.4, 1.5, 0, .05, .03, .1, .58); S.put(a[Math.floor(q / 2 % 1 * a.length)], e.x, 1.05, -e.f + .9 - f * .12, BES * 1.12 * (1 + st * .1 + f * .1), BES * 1.12 * (1 - st * .1 - f * .08), Math.sin(e.phase * 9) * f * .15, 1, 1, 1, 1, 0, f * .28); if (e.hp < e.max) { const w = 1.5; S.hex(F.white[0], e.x, 3.9, -e.f, w + .14, .28, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.9, -e.f, w * e.hp / e.max, .16, 0, 0xffb02e, 1, 1, 0, 2.01) }
         continue
       }
-      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : e.kind === 'bes' ? X : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : !!E[n + '-hit'] && e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? leer && d >= 6.5 && E[n + '-wurf'] ? '-wurf' : '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, eis = e.held > .15 && g.time < g.starr, hops = e.mut === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
+      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : e.kind === 'bes' ? X : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', nah = e.awake && (d < 6.5 || e.held > 0) && (e.pose = t + .45) > 0, hit = sm ? e.cast < .7 : !!E[n + '-hit'] && (nah || t < e.pose), fern = e.fern = d > (e.fern ? 16 : 18), fl = e.flash > .9 && t - e.blitz > .34 ? (e.blitz = t, 1) : Math.max(0, 1 - (t - e.blitz) * 7), a = E[n + (hit ? leer && d >= 6.5 && E[n + '-wurf'] ? '-wurf' : '-hit' : fern && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + fl * .16), z = -e.f - fl * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, eis = e.held > .15 && g.time < g.starr, hops = e.mut === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
       const schlag = gu ? g.zones.find(q => q.owner === e.id) : undefined, holt = schlag && E['brute-hit'] // Wächter holt sichtbar aus, während der Boden reißt
-      G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(holt ? holt[Math.min(holt.length - 1, Math.floor(schlag!.t / schlag!.dur * holt.length))] : a[Math.floor(((eis ? 0 : t) * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, hops, z, s, s * (1 - e.flash * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * e.flash * .2, eis ? b * .62 : b, eis ? b * .95 : b, eis ? b * 1.5 : b, 1, 0, e.flash * (gu ? .16 : .8))
+      G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(holt ? holt[Math.min(holt.length - 1, Math.floor(schlag!.t / schlag!.dur * holt.length))] : a[Math.floor(((eis ? 0 : t) * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, hops, z, s, s * (1 - fl * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * fl * .2, eis ? b * .62 : b, eis ? b * .95 : b, eis ? b * 1.5 : b, 1, 0, fl * (gu ? .16 : .62))
       if (e.mut && e.kind !== 'bes') G.hex(F.glow[0], e.x, .032, z, 1.5, 1.1, 0, BESFARBE[e.mut], 1, .55, 1)
       if (br && !gu && e.hp < e.max) { const w = 1.7; S.hex(F.white[0], e.x, 3.1, z, w + .14, .3, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.1, z, w * e.hp / e.max, .17, 0, 0xff3b4e, 1, 1, 0, 2.01) }
     }
     for (const r of this.rags) if (r.on) {
       r.t += dt; if (r.t > 1.7 || r.z > -g.dist + 9) { r.on = false; continue }
-      r.vy -= 23 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rot += r.vr * dt; if (r.y < .02 && r.vy < 0) { r.y = .02; r.vy *= -.28; r.vx *= .45; r.vz *= .45; r.vr = 0; r.rot *= .4 }
+      r.vy -= 23 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rot += r.vr * dt; if (r.y < .02 && r.vy <= 0 && (r.fall || g.bodenlos(r.x, -r.z))) { if (!r.fall) { r.fall = r.t; r.vx *= .3; r.vz *= .3; r.y = 0 } } else if (r.y < .02 && r.vy < 0) { r.y = .02; r.vy *= -.28; r.vx *= .45; r.vz *= .45; r.vr = 0; r.rot *= .4 }
       const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind[0] === 'x' || r.kind[0] === 'o' ? BES * (this.place === 'damm' || r.kind === 'x_damm' ? 1.12 : 1) : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
+      if (r.fall) { const q = (r.t - r.fall) / .45, k = 1 - q; if (q >= 1) { r.on = false; continue } S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, -q * .5, r.z, s * (.35 + .65 * k), s * (.35 + .65 * k), r.rot, b * k, b * k, b * k, Math.min(1, k * 2), 0, 0, gr, .3); continue } // in der Tiefe verschwunden
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
