@@ -190,7 +190,7 @@ export class View {
   bossSlam() { this.slamT = 0 }
   private zack: { x: number; f: number; t: number; s: number; n: number }[] = []
   /** Felszacken brechen auf ganzer Trefferfläche aus dem Boden */
-  zacken(x: number, f: number) { for (let i = 0; i < 7; i++) this.zack.push({ x: x + (i % 2 ? 1 : -1) * (i === 6 ? 0 : .78) + rand(-.16, .16), f: f + 2.9 - i * .95, t: -.014 * i, s: rand(.85, 1.1), n: i % 3 }) }
+  zacken(x: number, f: number) { for (let i = 0; i < 7; i++) this.zack.push({ x: x + (i % 2 ? 1 : -1) * (i === 6 ? 0 : .8) + rand(-.12, .12), f: f + 2.9 - i * .95, t: -.022 * i, s: rand(.86, 1.08), n: i % 3 * 8 }) }
   reset() { this.fx.clear(); this.kick = this.trauma = this.bossFall = this.camX = this.roll = this.far = this.chaseK = 0; this.slamT = 1; this.zack.length = 0; for (const r of this.rags) r.on = false }
   project(x: number, y: number, f: number) { this.v.set(x, y, -f).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight } }
   ragdoll(kind: string, x: number, f: number, power = 1, vx = rand(-3.5, 3.5)) {
@@ -279,8 +279,10 @@ export class View {
     for (const p of g.pickups) this.pickup(p, g)
     this.lanterns(g); this.fx.update(dt, -g.dist + 9, S, G, g.x, -g.dist - .5)
 
-    for (let i = this.zack.length - 1; i >= 0; i--) { const q = this.zack[i]; q.t += dt; if (q.t > 1.05) { this.zack.splice(i, 1); continue } if (q.t < 0) continue
-      const h = q.t < .1 ? 1.15 * Math.sin(q.t / .1 * Math.PI / 2) : q.t < .18 ? 1.15 - (q.t - .1) / .08 * .15 : q.t < .7 ? 1 : 1 - ((q.t - .7) / .35) ** 2; G.put(F.soft[0], q.x + .2, .025, -q.f, 2.4 * q.s, 1.5 * q.s, 0, .05, .02, .05, .6 * h); S.put(F.zacke[q.n], q.x, 1.1 * q.s * h, -q.f, q.s, q.s * Math.max(.02, h), 0, 1.12, 1.06, 1.04, Math.min(1, h * 4), 0, Math.max(0, .5 - q.t * 4), 0, .9) }
+    // Felszacken: Ort und Größe bleiben vom ersten bis zum letzten Bild gleich, nur der Stein schiebt sich aus der Erde und sinkt wieder ein. Fußpunkt = (x, 0, -f)
+    for (let i = this.zack.length - 1; i >= 0; i--) { const q = this.zack[i]; q.t += dt; if (q.t > 3) { this.zack.splice(i, 1); continue } if (q.t < 0) continue
+      const t = q.t, b = t < .15 ? Math.floor(t / .03) : t < .95 ? 5 : t < 1.4 ? [5, 3, 6, 2, 1][Math.floor((t - .95) / .09)] : 7, al = t > 2.4 ? 1 - (t - 2.4) / .6 : 1, hoch = b === 7 ? .35 : Math.min(1, t / .1)
+      G.put(F.soft[0], q.x + .25, .024, -q.f + .05, 3.1 * q.s, 2.2 * q.s, 0, .05, .02, .04, (.35 + .4 * hoch) * al); S.put(F.zacke[q.n + b], q.x, .5 * q.s, -q.f - .5 * q.s, q.s, q.s, 0, 1.1, 1.05, 1.02, al) }
     // ── Warnflächen ──
     for (const z of g.zones) {
       const k = Math.min(1, z.t / z.dur), bl = .55 + Math.max(0, Math.sin(z.t * (14 + k * 16))) * .45

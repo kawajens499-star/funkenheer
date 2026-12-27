@@ -555,7 +555,7 @@ export class Game {
           e.push *= Math.exp(-9 * dt); e.f += (e.push - sp) * dt
           if (e.kind === 'guard') {
             if (!this.elite && df < 21) { this.elite = e; this.wut = 0; this.emit('guardIn', e.x, e.f, 0, e) }
-            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 3, e) }
+            if (this.elite === e && (e.cast -= dt) <= 0) { e.cast = CFG.guard.every; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist + this.speed * CFG.guard.warn, r: CFG.boss.slam.radius, x0: 0, x1: 0, t: 0, dur: CFG.guard.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 3, e) }
           }
           if (df < (e.kind === 'runner' ? 24 : 16) && e.kind !== 'shaman') e.x += clamp(this.mx - e.x, -1, 1) * (e.kind === 'runner' ? 2.6 : 1.5) * dt
           if (e.kind === 'shaman' && df < CFG.hex.range && df > 3 && (e.cast -= dt) <= 0) { e.cast = CFG.hex.every; this.zones.push({ kind: 'hex', x: this.mx, f: this.dist, r: CFG.hex.radius, x0: 0, x1: 0, t: 0, dur: CFG.hex.warn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 1, e) }
@@ -678,7 +678,7 @@ export class Game {
   private inZone(z: Zone) {
     let n = 0
     // Nahkämpfer zählen an ihrem Platz in der Formation mit: auch wer vorne kämpft, muss ausweichen
-    for (const u of this.units) { const ux = u.out ? this.mx + u.sx * this.rx : u.x, uf = u.out ? this.tief(u.sf) : u.f; if ((z.kind === 'shot' ? Math.hypot(ux - z.x, (uf + this.dist - z.f) * .8) < z.r : z.kind === 'slam' ? Math.abs(ux - z.x) < z.r && Math.abs(uf) < 3.6 : z.kind === 'hex' ? Math.hypot(ux - z.x, uf * .62) < z.r : ux > z.x0 && ux < z.x1)) n++ }
+    for (const u of this.units) { const ux = u.out ? this.mx + u.sx * this.rx : u.x, uf = u.out ? this.tief(u.sf) : u.f; if ((z.kind === 'shot' ? Math.hypot(ux - z.x, (uf + this.dist - z.f) * .8) < z.r : z.kind === 'slam' ? Math.abs(ux - z.x) < z.r && Math.abs(uf + this.dist - z.f) < 3.6 : z.kind === 'hex' ? Math.hypot(ux - z.x, uf * .62) < z.r : ux > z.x0 && ux < z.x1)) n++ }
     return n
   }
   private moveZones(dt: number) {
@@ -686,7 +686,7 @@ export class Game {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i]; z.t += dt
       if (z.kind === 'hex') { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner)) { this.zones.splice(i, 1); continue } } // Hexer tot: Fluch erlischt
-      else if (z.owner) { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner && e.hp > 0)) { this.zones.splice(i, 1); continue } }
+      else if (z.owner) { if (!this.ausBoden(z)) z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner && e.hp > 0)) { this.zones.splice(i, 1); continue } }
       const kugel = !!z.owner && z.kind === 'slam' && this.elite?.id !== z.owner, erde = this.ausBoden(z)
       const inside = this.inZone(z); if (inside > this.units.length * .25) z.lastIn = z.t
       if (z.t < z.dur) continue
