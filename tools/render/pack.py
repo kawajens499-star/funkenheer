@@ -10,12 +10,12 @@ def bleed(im):  # Farbe unter die durchsichtigen RÃ¤nder ziehen, sonst dunkle SÃ
     for _ in range(3): c = sum(np.roll(c, s, ax) for s in (-1, 1) for ax in (0, 1)) + c; w = sum(np.roll(w, s, ax) for s in (-1, 1) for ax in (0, 1)) + w
     m = (al < .02) & (w > 0); a[..., :3] = np.where(m, c / np.maximum(w, 1e-4), a[..., :3]); return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 def pack(items, W, H, name, pad=3, q=86):
-    S = Image.new('RGBA', (W, 6000)); x = y = row = 0; T = {}
+    S = Image.new('RGBA', (W, 16384)); x = y = row = 0; T = {}
     for key, i, im, ppu in sorted(items, key=lambda t: -t[2].getbbox()[3] + t[2].getbbox()[1]):
         b = im.getbbox(); c = im.crop((b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad)); w, h = c.size
         if x + w > W: x = 0; y += row; row = 0
         S.paste(bleed(c), (x, y)); T.setdefault(key, {})[i] = [x, y, w, h, round((b[0] - pad + w / 2 - im.width / 2) / ppu, 3), round(-(b[1] - pad + h / 2 - im.height / 2) / ppu, 3), round(w / ppu, 3), round(h / ppu, 3)]; x += w; row = max(row, h)
-    H = -(-(y + row) // 64) * 64; S = S.crop((0, 0, W, H)); print(name, W, H); S.save(DST + name + '.webp', quality=q, method=6, alpha_quality=92, exact=True); return {k: [v[i] for i in sorted(v)] for k, v in T.items()}, [W, H]
+    H = -(-(y + row) // 64) * 64; assert H <= 8192, f'{name}: {H} Pixel hoch, das schaffen manche Handys nicht'; S = S.crop((0, 0, W, H)); print(name, W, H); S.save(DST + name + '.webp', quality=q, method=6, alpha_quality=92, exact=True); return {k: [v[i] for i in sorted(v)] for k, v in T.items()}, [W, H]
 L = []
 for f in sorted(glob.glob(OUT + 'fig/*.png')):
     n, i = re.match(r'(.*)-(\d+)\.png', os.path.basename(f)).groups(); j, r = n.split('-')

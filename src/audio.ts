@@ -23,8 +23,31 @@ export class Sound {
     }
   }
   get loaded() { return Object.keys(this.buf).length }
-  unlock() {
-    if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume().then(() => this.spiele()); return }
+  private seit = 0; private uhr = -1; private uhrT = 0; private leer: HTMLAudioElement | null = null
+  /** iPhone: Ohne diese Anmeldung schaltet der Stummschalter am Gerät den ganzen Spielton ab. Bei Ton aus läuft fremde Musik weiter */
+  private anmelden() {
+    const a = (navigator as unknown as { audioSession?: { type: string } }).audioSession, an = !this.muted && !document.hidden
+    if (a) { try { a.type = this.muted ? 'ambient' : 'playback' } catch { /* egal */ } return }
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return
+    if (!this.leer) { // ältere iPhones: eine lautlose Schleife bewirkt dasselbe
+      const n = 8000, w = new Uint8Array(44 + n).fill(128), d = new DataView(w.buffer), s = (o: number, x: string) => { for (let i = 0; i < 4; i++) w[o + i] = x.charCodeAt(i) }
+      s(0, 'RIFF'); d.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); s(36, 'data'); d.setUint32(40, n, true)
+      this.leer = new Audio(URL.createObjectURL(new Blob([w], { type: 'audio/wav' }))); this.leer.loop = true; this.leer.setAttribute('playsinline', '')
+    }
+    if (!an) this.leer.pause(); else if (this.leer.paused) this.leer.play().catch(() => { /* erst beim nächsten Tippen */ })
+  }
+  /** Beim Verlassen und Zurückkommen */
+  sicht() { if (document.hidden) { this.leer?.pause(); this.ctx?.suspend().catch(() => {}) } else { this.uhr = -1; this.ctx?.resume().then(() => this.spiele(), () => {}); if (this.leer) this.anmelden() } }
+  private neu() { const C = this.ctx; this.ctx = null; this.mus = null; this.holt = ''; this.voices = 0; this.seit = 0; this.uhr = -1; C?.close().catch(() => {}) }
+  unlock(getippt = true) {
+    this.anmelden()
+    if (this.ctx) {
+      const C = this.ctx, t = performance.now()
+      if (C.state === 'running') { // läuft angeblich, aber die Uhr steht: nach Anruf oder App-Wechsel auf dem iPhone
+        this.seit = 0; if (this.uhr < 0 || C.currentTime !== this.uhr) { this.uhr = C.currentTime; this.uhrT = t; return } if (t - this.uhrT < 1000) return
+      } else if (!getippt || !this.seit || t - this.seit < 1000) { if (getippt) this.seit ||= t; C.resume().then(() => this.spiele(), () => {}); return }
+      this.neu() // lässt sich nicht wecken, also frisch aufbauen
+    }
     try {
       const C = this.ctx = new AudioContext({ latencyHint: 'interactive' }), comp = C.createDynamicsCompressor()
       comp.threshold.value = -16; comp.ratio.value = 2.5; comp.attack.value = .008; comp.release.value = .18
@@ -37,7 +60,7 @@ export class Sound {
       this.large.connect(e1); e1.connect(e2); e2.connect(lp); lp.connect(fb).connect(e1); lp.connect(eg).connect(comp); comp.connect(room).connect(lim).connect(this.master).connect(C.destination); this.spiele()
     } catch { this.ctx = null }
   }
-  setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.value = m ? 0 : 1 }
+  setMuted(m: boolean) { this.muted = m; if (this.ctx) this.master.gain.value = m ? 0 : 1; if (this.ctx) this.anmelden() }
 
   /** Musik wechseln. Läuft das Stück schon, spielt es einfach weiter */
   set musikstueck(k: Stueck | null) { if (this.want === k) return; this.want = k; queueMicrotask(() => this.spiele()) }

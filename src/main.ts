@@ -41,10 +41,14 @@ snd.setMuted(save.muted)
 
 // ── Schwebende Zahlen (Pool) ──
 const floats = Array.from({ length: 14 }, () => { const el = document.createElement('div'); el.className = 'float'; $('#hud').append(el); return { el, t: 9, x: 0, y: 0 } })
+const messer = document.createElement('canvas').getContext('2d')!, breit = new Map<string, number>()
 function float(text: string, x: number, f: number, color: string, size = 28) {
+  // Schriftbreite messen: Die Meldung wächst kurz auf 1,25 und muss auch dann ganz ins Bild passen
+  let w = breit.get(text); if (w === undefined) { messer.font = '100px Schrift, sans-serif'; w = messer.measureText(text).width / 100; if (breit.size > 400) breit.clear(); breit.set(text, w) }
+  size = Math.min(size, (innerWidth - 20) / (w * 1.25)); const halb = w * size * .625 + 8
   const o = floats.reduce((a, b) => a.t > b.t ? a : b), p = view.project(x, 1.6, f)
   if (size >= 40) for (const q of floats) if (q !== o && q.t < .9 && Math.abs(q.x - p.x) < 170 && q.y > p.y - 190 && q.y <= p.y + 20) q.y -= size * 1.05 // Platz machen statt übereinander
-  o.t = 0; o.x = Math.max(text.length * size * .25 + 8, Math.min(innerWidth - text.length * size * .25 - 8, p.x)); o.y = p.y; o.el.textContent = text; o.el.style.color = color; o.el.style.fontSize = size + 'px'
+  o.t = 0; o.x = Math.max(halb, Math.min(innerWidth - halb, p.x)); o.y = p.y; o.el.textContent = text; o.el.style.color = color; o.el.style.fontSize = size + 'px'
 }
 
 let lostSum = 0, lostT = 0
@@ -392,7 +396,7 @@ addEventListener('keydown', e => {
 })
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear())
 addEventListener('resize', () => view.resize()); addEventListener('contextmenu', e => e.preventDefault())
-document.addEventListener('visibilitychange', () => { if (document.hidden && running() && !paused) setup(true); if (document.hidden) void snd.ctx?.suspend(); else void snd.ctx?.resume() })
+document.addEventListener('visibilitychange', () => { if (document.hidden && running() && !paused) setup(true); snd.sicht() })
 
 const timeScale = () => freeze > 0 ? .08 : slowmo > 0 ? .35 : 1
 let prev = performance.now()
@@ -434,5 +438,5 @@ if (new URLSearchParams(location.search).has('test')) Object.assign(window, { G:
 // Erst alles laden, dann loslegen
 Promise.race([Promise.all([document.fonts.load('40px Schrift'), document.fonts.load('40px Logo')]), new Promise(r => setTimeout(r, 1200))]).catch(() => 0).then(() => view.load()).then(() => nachVorne()).then(() => view.setPlace(levelOf(save.cur).place ?? 'damm')).then(() => {
   for (const [q, k] of [['.geld img', 'muenze'], ['[data-s=lager] img, #toTroops img', 'lager'], ['[data-s=karte] img, #toMap img', 'karte'], ['[data-s=ziele] img', 'truhe'], ['#tag img', 'fahne']]) for (const i of document.querySelectorAll<HTMLImageElement>(q)) if (!i.closest('#squad')) i.src = img[`./gfx/icon-${k}.webp`]
-  $('#load').remove(); if (save.neu.length) { reset(); showNeu() } else home(); snd.unlock(); prev = performance.now(); requestAnimationFrame(frame); (window as unknown as { ready: boolean }).ready = true
+  $('#load').remove(); if (save.neu.length) { reset(); showNeu() } else home(); snd.unlock(false); prev = performance.now(); requestAnimationFrame(frame); (window as unknown as { ready: boolean }).ready = true
 }).catch(e => { $('#load').textContent = 'Das Spiel konnte nicht laden. Bitte Seite neu öffnen.'; console.error(e) })
