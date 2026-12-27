@@ -6,6 +6,7 @@ import { CFG, META, RUNES, RUNEN_AB, HERZ_RUHE, TROOPS, TROOP_IDS, newMeta, rune
 import { FELD, bau, levelFor, nachsicht, zaeher } from './hand.ts'
 import { ANZAHL, JE_ORT, ORTE, ortVon } from './feldzug.ts'
 import { grenzen, sterne } from './sterne.ts'
+import { lesen, sauber } from './stand.ts'
 import { ZIELE, fuellen, type Ziel } from './ziele.ts'
 import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen, urteil } from './protokoll.ts'
 import { Nebel, AUFRISS, WELLE, type Auf } from './nebel.ts'
@@ -193,7 +194,7 @@ const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { 
 const HALLO = ['Tach. Ich bin der Herbert.', 'Hat jemand meinen Topf gesehen?', 'Fünf Minuten noch.', 'Riecht das hier nach Braten?']; let hallo = Math.floor(Math.random() * 4), blaseZeit = 0
 function plausch(laut: boolean) {
   const b = document.querySelector<HTMLElement>('.blase'); if (!b) return
-  hallo = (hallo + 1) % HALLO.length; b.textContent = HALLO[hallo]; b.hidden = true; void b.offsetWidth; b.hidden = false; clearTimeout(blaseZeit); blaseZeit = window.setTimeout(() => { b.hidden = true }, 3600); if (laut) snd.play('hallo', .3, hallo)
+  hallo = (hallo + 1) % HALLO.length; b.textContent = HALLO[hallo]; b.hidden = true; b.style.marginBottom = ''; void b.offsetWidth; b.hidden = false; const zuHoch = $('#logo').getBoundingClientRect().bottom + 2 - ($('#squad').getBoundingClientRect().top + b.offsetTop); if (zuHoch > 0) b.style.marginBottom = `${-Math.round(zuHoch)}px`; clearTimeout(blaseZeit); blaseZeit = window.setTimeout(() => { b.hidden = true }, 3600); if (laut) snd.play('hallo', .3, hallo)
   regen(PASST[hallo], laut)
 }
 /** Zu jedem Spruch die passende Regung: grüßt mit Zwinkern, sucht den Topf, reibt sich den Bauch, beißt in die Keule */
@@ -439,23 +440,38 @@ $('#heim').addEventListener('click', () => { snd.unlock(); snd.play('ui'); direk
 // Zurück-Taste in der App: schließt das Oberste. false = ganz oben, dann verlässt sie das Spiel
 Object.assign(window, { zurueck: () => {
   const on = (id: string) => $('#' + id).classList.contains('on'); if (enth && on('karte')) { if (!enth.fertig) enthEnde(); else $('#wahl .los').click(); return }
-  if (on('setup')) { if ($('#sicher').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { direkt = false; showNeu() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele') || on('stufen')) home(); else return false
+  if (on('setup')) { if ($('#sicher').hidden && $('#laden').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { direkt = false; showNeu() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele') || on('stufen')) home(); else return false
   return true
 } })
 const fpsEl = $('#fps'), showFps = () => { fpsEl.hidden = !save.fps }; showFps()
 // Einstellungen, im Lauf zugleich Pause
 const running = () => (game.phase === 'run' || game.phase === 'boss') && !view.stage
 function setup(on: boolean) {
-  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
+  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#holen').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
 }
 const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })
 $('#daten').addEventListener('click', async () => { if (!anzahl()) return; snd.play('ui'); const { ziele: _z, muted: _m, still: _s, ...stand } = save, w = await teilen(await packen(stand)); if (w) geteilt(); $('#daten span').textContent = w === 'kopiert' ? 'Kopiert, jetzt einfügen' : w ? 'Bereit' : 'Ging leider nicht' })
 $('#pause').addEventListener('click', () => { snd.play('ui'); setup(true) }); $('#gear').addEventListener('click', () => { snd.unlock(); snd.play('ui'); setup(true) }); $('#back').addEventListener('click', () => { snd.unlock(); setup(false) }); $('#neustart').addEventListener('click', () => { snd.unlock(); snd.play('ui'); tat('neustart', save.cur); reset(); begin() }); $('#quit').addEventListener('click', () => { snd.play('ui'); tat('aufgegeben', save.cur); home() })
 // Alles auf Anfang: erst fragen, dann löschen. Ton, Vibration und Bildrate bleiben, die Spieldaten auch
-const frage = (an: boolean) => { $('#sicher').hidden = !an; $('#wahlen').hidden = an; if (an) $('#st').textContent = 'Wirklich von vorn?'; else if (!running()) $('#st').textContent = 'Einstellungen' }
+const frage = (an: boolean) => { $('#laden').hidden = true; $('#sicher').hidden = !an; $('#wahlen').hidden = an; if (an) $('#st').textContent = 'Wirklich von vorn?'; else if (!running()) $('#st').textContent = 'Einstellungen' }
 $('#vorn').addEventListener('click', () => { snd.unlock(); snd.play('ui'); frage(true) }); $('#nein').addEventListener('click', () => { snd.play('ui'); frage(false) })
 $('#ja').addEventListener('click', () => { const { muted, still, fps, fz } = save; tat('vonvorn', done()); Object.assign(save, leer(), { muted, still, fps, fz }); fuellen(save.ziele, save.fertig); store(); snd.play('upgrade'); setup(false); home() })
+// Spielstand aus einem anderen Browser holen. Auf dem iPhone hat das Symbol auf dem Home-Bildschirm einen eigenen Speicher, Safari auch
+let geholt: ReturnType<typeof sauber> | null = null
+const LT = 'Öffne das Spiel dort, wo dein alter Stand ist. Tippe in den Einstellungen auf „Spieldaten teilen“ und füge den Text hier ein.'
+const holen = () => { geholt = null; $('#sicher').hidden = true; $('#wahlen').hidden = true; $('#laden').hidden = false; $('#st').textContent = 'Spielstand laden'; $('#ladetext').textContent = LT; $<HTMLTextAreaElement>('#ladefeld').value = ''; $('#ladefeld').hidden = false; $('#ladejetzt').textContent = 'Einfügen' }
+const pruefe = async (text: string) => {
+  try { geholt = sauber(await lesen(text)) } catch (e) { geholt = null; $('#ladetext').textContent = (e as Error).message; return }
+  let d = 0; while (geholt.stars[d]) d++; $('#ladetext').textContent = `Gefunden: Stufe ${d + 1} mit ${geholt.coins} Münzen. Das ersetzt deinen jetzigen Stand, Stufe ${done() + 1} mit ${save.coins} Münzen.`; $('#ladefeld').hidden = true; $<HTMLElement>('#ladefeld').blur(); $('#ladejetzt').textContent = 'Übernehmen'
+}
+$('#holen').addEventListener('click', () => { snd.unlock(); snd.play('ui'); holen() }); $('#ladenein').addEventListener('click', () => { snd.play('ui'); frage(false) })
+$('#ladefeld').addEventListener('input', () => { const v = $<HTMLTextAreaElement>('#ladefeld').value; $('#ladejetzt').textContent = v.trim() ? 'Laden' : 'Einfügen'; if (/:ENDE\s*$/.test(v)) void pruefe(v) })
+$('#ladejetzt').addEventListener('click', async () => {
+  snd.play('ui'); const f = $<HTMLTextAreaElement>('#ladefeld')
+  if (!geholt) { let v = f.value; if (!v.trim()) try { v = await navigator.clipboard.readText() } catch { /* nicht erlaubt: von Hand einfügen */ } if (v.trim()) await pruefe(v); else { $('#ladetext').textContent = 'Halte den Finger auf das Feld und tippe auf „Einfügen“.'; f.focus() } return }
+  const { muted, still, fps } = save; Object.assign(save, leer(), geholt, { muted, still, fps }); geholt = null; save.ziele = []; fuellen(save.ziele, save.fertig); tat('geladen', done()); zweite(); store(); snd.play('upgrade'); setup(false); if (save.neu.length) showNeu(); else home()
+})
 $('#urteil').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; urteil(+b.dataset.u!); snd.play('ui'); for (const q of document.querySelectorAll('#urteil button')) q.classList.toggle('an', q === b) })
 
 // ── Steuerung: relativ zum Finger, an der Fahrbahnkante sofort umkehrbar ──
@@ -472,6 +488,7 @@ canvas.addEventListener('pointermove', e => {
 })
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { if (drag?.id === (e as PointerEvent).pointerId) drag = null })
 addEventListener('keydown', e => {
+  if (e.target instanceof HTMLTextAreaElement) return
   if (['a', 'd', 'A', 'D', 'ArrowLeft', 'ArrowRight'].includes(e.key)) { snd.unlock(); keys.add(e.key.toLowerCase()); e.preventDefault() }
   if ((e.key === ' ' || e.key === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) { snd.unlock(); if (ended && game.phase === 'lose') { reset(); begin() } else if ($('#menu').classList.contains('on') && !$('#setup').classList.contains('on') ) begin() }
 })
