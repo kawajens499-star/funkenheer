@@ -3,6 +3,7 @@ import * as T from 'three'
 import figUrl from './gfx/fig.webp'
 import fxUrl from './gfx/fx.webp'
 import atlas from './gfx/atlas.json'
+import orte from './gfx/gegner.json'
 export interface Frame { t: number; u: number; v: number; uw: number; vh: number; ox: number; oy: number; w: number; h: number }
 export const frames: Record<string, Frame[]> = {}
 const TAU = Math.PI * 2, FONT = "Schrift, sans-serif"
@@ -11,10 +12,20 @@ export async function loadTexture(url: string, premult = false) {
   const t = new T.Texture(await load(url)); t.colorSpace = T.NoColorSpace; t.premultiplyAlpha = premult; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.needsUpdate = true; return t
 }
 export const textures: T.Texture[] = []
+type Bild = number[]
+const lies = (t: number, size: number[], l: Bild[]): Frame[] => l.map(([x, y, w, h, ox, oy, sw, sh]) => ({ t, u: x / size[0], v: 1 - (y + h) / size[1], uw: w / size[0], vh: h / size[1], ox, oy, w: sw, h: sh }))
+/** Gegner des aktuellen Ortes: eigene Bilder, wo es welche gibt, sonst die vom Damm */
+export let gegner: Record<string, Frame[]> = frames
+const t3 = { value: null as T.Texture | null }
+export function setGegner(ort: string, tex: T.Texture) {
+  const o = (orte as unknown as Record<string, { size: number[]; bilder: Record<string, Bild[]> }>)[ort]; gegner = { ...frames }; for (const [k, l] of Object.entries(o.bilder)) gegner[k] = lies(3, o.size, l)
+  for (const k of ['g0', 'g1', 'g2', 'brute']) if (o.bilder[k + '-run'] && !o.bilder[k + '-runfar']) delete gegner[k + '-runfar']
+  t3.value?.dispose(); t3.value = tex
+}
 export async function loadSprites() {
   textures[0] = await loadTexture(figUrl, true); textures[2] = await loadTexture(fxUrl, true); textures[1] = painted()
   for (const [src, t, size] of [[atlas.fig, 0, atlas.figSize], [atlas.fx, 2, atlas.fxSize]] as [Record<string, number[][]>, number, number[]][])
-    for (const [k, l] of Object.entries(src)) frames[k] = l.map(([x, y, w, h, ox, oy, sw, sh]) => ({ t, u: x / size[0], v: 1 - (y + h) / size[1], uw: w / size[0], vh: h / size[1], ox, oy, w: sw, h: sh }))
+    for (const [k, l] of Object.entries(src)) frames[k] = lies(t, size, l)
 }
 
 // Gemalter Atlas: Ziffern, Glas, Licht, Funken, Risse, Runen
@@ -40,6 +51,8 @@ function painted() {
   cell('rays', 300, 300, () => { for (let i = 0; i < 16; i++) { c.save(); c.rotate(i / 16 * TAU); const g = c.createLinearGradient(0, 0, 148, 0); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.4, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; const w = i % 2 ? 19 : 9; c.beginPath(); c.moveTo(0, -2); c.lineTo(148, -w); c.lineTo(148, w); c.lineTo(0, 2); c.fill(); c.restore() } })
   cell('ring', 300, 300, () => { c.fillStyle = rad(148, [[0, 'rgba(255,255,255,0)'], [.66, 'rgba(255,255,255,0)'], [.86, 'rgba(255,255,255,.5)'], [.93, 'rgba(255,255,255,1)'], [.96, 'rgba(255,255,255,.7)'], [1, 'rgba(255,255,255,0)']]); c.fillRect(-150, -150, 300, 300) })
   cell('disc', 300, 300, () => { c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(0, 0, 146, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 10; for (let i = -7; i < 8; i++) { c.save(); c.beginPath(); c.arc(0, 0, 140, 0, TAU); c.clip(); c.beginPath(); c.moveTo(i * 44 - 150, 150); c.lineTo(i * 44 + 150, -150); c.stroke(); c.restore() } })
+  // Schlagschatten eines Felsens: harte Kante, leicht unrund
+  cell('fels', 300, 300, () => { c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, q = 146 * (.955 + .03 * Math.sin(a * 3 + 1) + .015 * Math.sin(a * 7)); c.lineTo(Math.cos(a) * q, Math.sin(a) * q) } c.closePath(); c.fill() })
   cell('rim', 300, 300, () => { c.strokeStyle = '#fff'; c.lineWidth = 11; c.shadowColor = '#fff'; c.shadowBlur = 10; c.beginPath(); c.arc(0, 0, 134, 0, TAU); c.stroke(); for (let i = 0; i < 12; i++) { c.save(); c.rotate(i / 12 * TAU); c.beginPath(); c.moveTo(134, 0); c.lineTo(108, -8); c.lineTo(108, 8); c.fillStyle = '#fff'; c.fill(); c.restore() } })
   cell('rune', 400, 400, () => { c.strokeStyle = c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 12; for (const [r, w] of [[186, 6], [140, 4], [128, 3]]) { c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke() } c.lineWidth = 3; for (const o of [0, Math.PI / 4]) { c.beginPath(); for (let i = 0; i < 4; i++) c.lineTo(Math.cos(o + i * Math.PI / 2) * 128, Math.sin(o + i * Math.PI / 2) * 128); c.closePath(); c.stroke() } c.lineWidth = 5; for (let i = 0; i < 16; i++) { c.save(); c.rotate(i / 16 * TAU); c.translate(0, -163); c.beginPath(); c.moveTo(0, -13); c.lineTo(0, 13); c.moveTo(0, -10 + rnd() * 6); c.lineTo(9, -2 + rnd() * 8); if (rnd() < .6) { c.moveTo(0, 3); c.lineTo(-9, 10 - rnd() * 14) } c.stroke(); c.restore() } })
   const crack = (w0: number) => { c.lineJoin = 'round'; for (let i = 0; i < 11; i++) { let a = i / 11 * TAU + rnd() * .3, x = 0, y = 0, w = w0; for (let k = 0; k < 7; k++) { const l = 14 + rnd() * 22; a += (rnd() - .5) * .9; const nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke(); if (rnd() < .4) { c.lineWidth = w * .5; c.beginPath(); c.moveTo(nx, ny); c.lineTo(nx + Math.cos(a + 1) * l, ny + Math.sin(a + 1) * l); c.stroke() } x = nx; y = ny; w *= .76 } } }
@@ -59,7 +72,9 @@ function painted() {
   const t = new T.CanvasTexture(cv); t.colorSpace = T.NoColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t
 }
 
-const N = 21, fog = { fc: { value: new T.Color() }, fr: { value: new T.Vector2(46, 96) }, amb: { value: new T.Color(1, 1, 1) }, vorn: { value: 1e6 } }
+const N = 21, fog = { fc: { value: new T.Color() }, fr: { value: new T.Vector2(46, 96) }, amb: { value: new T.Color(1, 1, 1) }, vorn: { value: 1e6 },
+  // Licht auf den Figuren, je Ecke gerechnet und damit fast umsonst: Laternen am Weg (Seite, Meter), Herberts Lampe und der hellste Blitz
+  lampen: { value: Array.from({ length: 8 }, () => new T.Vector2(99, 0)) }, lampe: { value: 0 }, herbert: { value: new T.Vector3() }, blitz: { value: new T.Vector4(0, 0, 1, 0) }, blitzC: { value: new T.Color() } }
 export const fogUniforms = fog
 export class Sprites {
   mesh: T.Mesh; private data: Float32Array; private raw: Float32Array; private keys: Float32Array; private fach!: Uint16Array; private zahl = new Uint32Array(257); private o1!: Uint16Array; private o2!: Uint16Array; private buf: T.InstancedInterleavedBuffer; private geo = new T.InstancedBufferGeometry(); n = 0; private cap: number; private flat: boolean
@@ -69,16 +84,18 @@ export class Sprites {
     this.buf = new T.InstancedInterleavedBuffer(this.data, N); this.buf.setUsage(T.DynamicDrawUsage)
     ;[['a', 4, 0], ['b', 4, 4], ['d', 4, 8], ['e', 4, 12], ['f', 4, 16], ['bias', 1, 20]].forEach(([n, s, o]) => g.setAttribute(n as string, new T.InterleavedBufferAttribute(this.buf, s as number, o as number)))
     this.mesh = new T.Mesh(g, new T.ShaderMaterial({
-      uniforms: { t0: { value: textures[0] }, t1: { value: textures[1] }, t2: { value: textures[2] }, ...fog }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
+      uniforms: { t0: { value: textures[0] }, t1: { value: textures[1] }, t2: { value: textures[2] }, t3, ...fog }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
       // a = Ort + Drehung, b = Größe + Versatz, d = Bildausschnitt, e = Farbe + Deckkraft, f = Blitz, Grau, Leuchten, Textur
-      vertexShader: `attribute vec4 a, b, d, e, f; attribute float bias; uniform vec2 fr; uniform float vorn; varying vec2 u; varying vec4 vc, vf; varying float fg;
+      vertexShader: `attribute vec4 a, b, d, e, f; attribute float bias; uniform vec2 fr, lampen[8]; uniform float vorn, lampe; uniform vec3 herbert, amb, blitzC; uniform vec4 blitz; varying vec3 li; varying vec2 u; varying vec4 vc, vf; varying float fg;
         void main(){ vec2 p = position.xy * b.xy + b.zw; float c = cos(a.w), s = sin(a.w); p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
           vec3 up = ${flat ? 'vec3(0., 0., -1.)' : 'vec3(0., .7071, -.7071)'}; vec4 mv = viewMatrix * vec4(a.xyz + vec3(p.x, 0., 0.) + up * p.y, 1.); gl_Position = projectionMatrix * mv;
           ${flat ? '' : 'vec4 q = projectionMatrix * viewMatrix * vec4(a.xyz + vec3(0., .7071, .7071) * bias, 1.); gl_Position.z = q.z / q.w * gl_Position.w;'}
-          u = d.xy + (position.xy + .5) * d.zw; vc = e; vf = f; vc.a *= 1. - smoothstep(55., 66., -a.z - vorn); /* Neues blendet in der Ferne weich ein */ fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.); }`,
-      fragmentShader: `uniform sampler2D t0, t1, t2; uniform vec3 fc, amb; varying vec2 u; varying vec4 vc, vf; varying float fg;
-        void main(){ vec4 t = vf.w < .5 ? texture2D(t0, u, -.1) : vf.w < 1.5 ? texture2D(t1, u) : texture2D(t2, u); if (t.a < .004) discard; vec3 c = t.rgb * vc.rgb;
-          c = mix(c, vec3(dot(c, vec3(.33))) * .8, vf.y); if (vf.w < .5) c *= amb; c = mix(c, vec3(t.a), vf.x); c = mix(c, fc * t.a * (1. - vf.z), fg); gl_FragColor = vec4(c, t.a * (1. - vf.z)) * vc.a; }`,
+          u = d.xy + (position.xy + .5) * d.zw; vc = e; vf = f; vc.a *= 1. - smoothstep(55., 66., -a.z - vorn); /* Neues blendet in der Ferne weich ein */ fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.);
+          li = amb; ${flat ? '' : `if (f.w < .5 || f.w > 2.5) { float w = 0.; for (int i = 0; i < 8; i++) { vec2 q = vec2(a.x - lampen[i].x, mod(-a.z - lampen[i].y + 18., 36.) - 18.); w += max(0., 1. - dot(q, q) * .045); }
+            vec2 h = a.xz - herbert.xy, k = (a.xz - blitz.xy) / blitz.z; float oben = .55 + .45 * (position.y + .5); li += oben * (vec3(1., .5, .16) * (min(1., w) * lampe + max(0., 1. - dot(h, h) * .03) * herbert.z) + blitzC * max(0., 1. - dot(k, k)) * blitz.w); }`} }`,
+      fragmentShader: `uniform sampler2D t0, t1, t2, t3; uniform vec3 fc; varying vec3 li; varying vec2 u; varying vec4 vc, vf; varying float fg;
+        void main(){ vec4 t = vf.w < .5 ? texture2D(t0, u, -.1) : vf.w < 1.5 ? texture2D(t1, u) : vf.w < 2.5 ? texture2D(t2, u) : texture2D(t3, u, -.1); if (t.a < .004) discard; vec3 c = t.rgb * vc.rgb;
+          c = mix(c, vec3(dot(c, vec3(.33))) * .8, vf.y); if (vf.w < .5 || vf.w > 2.5) c *= li; c = mix(c, vec3(t.a), vf.x); c = mix(c, fc * t.a * (1. - vf.z), fg); gl_FragColor = vec4(c, t.a * (1. - vf.z)) * vc.a; }`,
     })); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; scene.add(this.mesh)
   }
   begin() { this.n = 0 }

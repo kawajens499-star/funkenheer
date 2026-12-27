@@ -9,6 +9,7 @@ Alle CC0 (gemeinfrei, auch kommerziell) von OpenGameArt, bezogen über die Samml
 - Plopp am Tor: "Bubbles pop" (…/bubbles-pop)
 - Boing: "Boings" (…/boings). Münzen und Topfdeckel: "50 RPG sound effects" von Kenney (kenney.nl)
 Schriften: Paytone One (Vernon Adams) und Rammetto One (Vernon Adams), beide SIL Open Font License, auf die benötigten Zeichen gekürzt und im Spiel als "Schrift" und "Logo" eingebunden. Grafik-Bibliothek: three.js (MIT).
+- Pfeifen der fallenden Felsbrocken: Okarina aus der "Versilian Community Sample Library" (github.com/sgossner/VCSL), CC0
 
 ## Figuren und Umgebung
 Grundmodelle und Animationen: KayKit von Kay Lousberg (www.kaylousberg.com), CC0 (frei, auch kommerziell): Adventurers, Skeletons, Medieval Hexagon, Halloween Bits.

@@ -8,14 +8,17 @@ interface P {
 const D: P = { k: 'glow', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, dr: 0, t: 0, life: 1, s: 1, e: 1, asp: 1, rot: 0, vr: 0, c: 0xffffff, c2: -1, a: 1, add: 0, flat: false, str: 0, bounce: false, home: 0, hot: 1, v: -1, bias: 1.2, pow: 1 }
 const MAX = 900
 export class Effects {
-  private list: P[] = []; private pool: P[] = []; private time = 0; leafy = 1; amount = 1 // amount = Partikelmenge je nach Grafikstufe
+  licht = { r: 1, g: 1, b: 1 } // Licht des Levels: Zauber nehmen es an
+  private list: P[] = []; private pool: P[] = []; private time = 0; leafy = 1; luft: 'laub' | 'schnee' | 'glut' | 'irrlicht' = 'laub'; amount = 1 // amount = Partikelmenge je nach Grafikstufe
   private leaves = Array.from({ length: 34 }, () => ({ x: rand(-11, 11), y: rand(0, 9), z: rand(-42, 8), s: rand(.16, .3), p: Math.random() * 9, c: [0xf0962b, 0xd9531f, 0xf2c53a][Math.floor(Math.random() * 3)] }))
   clear() { this.pool.push(...this.list); this.list.length = 0 }
   add(o: Partial<P>) { if (this.list.length >= MAX) return; const p = this.pool.pop() ?? {} as P; Object.assign(p, D, o); if (p.c2 < 0) p.c2 = p.c; this.list.push(p) }
   private many(n: number) { return Math.max(1, Math.round(n * this.amount)) }
 
   // ── Bausteine ──
-  light(x: number, z: number, s: number, c: number, life: number, hot = 1) { this.add({ k: 'glow', x, y: .03, z, s, e: 1.25, c, life, a: .6, add: 1, flat: true, hot }) }
+  /** Hellster Blitz gerade, färbt die Figuren ringsum */
+  blitz = { x: 0, z: 0, r: 1, c: 0, k: 0, ab: 1 }
+  light(x: number, z: number, s: number, c: number, life: number, hot = 1) { const k = Math.min(1, s / 13) * hot; if (k > this.blitz.k) this.blitz = { x, z, r: s * .6, c, k, ab: k / life }; this.add({ k: 'glow', x, y: .03, z, s, e: 1.25, c, life, a: .6, add: 1, flat: true, hot }) }
   flash(x: number, y: number, z: number, s: number, c: number, life = .11, hot = 1.15) { this.add({ k: 'star', x, y, z, s, e: 1.35, rot: Math.random() * TAU, c, life, add: 1, hot, bias: 2.4, v: Math.floor(Math.random() * 2) }); this.add({ k: 'glow', x, y, z, s: s * 1.5, e: 1.1, c, life: life * 1.6, add: 1, a: .4, bias: 2.4 }) }
   wave(x: number, z: number, r: number, c: number, life = .42, a = 1) { this.add({ k: 'ring', x, y: .04, z, s: r * .5, e: 4, c, life, a, add: 1, flat: true, hot: 1.05, pow: .8 }) }
   sparks(x: number, y: number, z: number, n: number, power: number, c = 0xffc65a, size = 1) {
@@ -47,9 +50,9 @@ export class Effects {
   slash(x: number, z: number, c: number, s = 1) { const l = Math.random() < .5 ? -1 : 1; this.add({ k: 'slash', x, y: .75, z, s: 1.5 * s, asp: 1.7, e: 1.35, rot: rand(-.5, .5), vz: -3, vx: l, c, life: .16, add: .8, a: .95, bias: 1.9 }) }
   /** Einschlag einer Magierkugel. w = Waffe: 1 und 3 brennen gold, sonst blau */
   burst(x: number, z: number, w: number, s = 1) {
-    const gold = w === 1 || w === 3, k = gold ? 'knallg' : 'knallb', c = gold ? 0xff9a3a : w === 2 ? 0xa58cff : 0x59b8ff
-    this.add({ k, x, y: .75, z, s: .95 * s, e: 1.3, rot: Math.random() * TAU, c: w === 2 ? 0xe0c8ff : 0xffffff, life: .42, add: .55, pow: 0, bias: 2, hot: 1.05 }); this.add({ k, x, y: .05, z, s: 1.2 * s, e: 1.35, rot: Math.random() * TAU, life: .5, add: .8, a: .7, flat: true, pow: 0 })
-    this.light(x, z, 5.5 * s, c, .3, .9); this.sparks(x, .8, z, 5, 6.5, c, .85); if (Math.random() < .5) this.embers(x, .5, z, 2, .7, c); if (Math.random() < .3) this.decal('scorch', x, z, 1.9, 0xffffff, .5, 3)
+    const gold = w === 1 || w === 3, k = gold ? 'knallg' : 'knallb', c = gold ? 0xe8924a : w === 2 ? 0x9a86d8 : 0x5fb2d6, li = this.licht, m = (q: number) => Math.round(255 * (.5 + .5 * q)), t = m(li.r) << 16 | m(li.g) << 8 | m(li.b)
+    this.add({ k, x, y: .75, z, s: .95 * s, e: 1.3, rot: Math.random() * TAU, c: w === 2 ? 0xd8c8f4 : t, life: .46, add: .22, a: .86, pow: 0, bias: 2, hot: 1 }); this.add({ k, x, y: .05, z, s: 1.2 * s, e: 1.35, rot: Math.random() * TAU, c: t, life: .55, add: .35, a: .5, flat: true, pow: 0 })
+    this.light(x, z, 5.5 * s, c, .34, .55); this.sparks(x, .8, z, 4, 6, c, .7); if (Math.random() < .5) this.embers(x, .5, z, 2, .7, c); if (Math.random() < .3) this.decal('scorch', x, z, 1.9, 0xffffff, .5, 3)
   }
   block(x: number, z: number) { this.sparks(x, 1, z + .4, 2, 5, 0xffe9b0, .6) }
   hexFire(x: number, z: number) { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, r = i ? 1.1 : 0; this.beam(x + Math.cos(a) * r, z + Math.sin(a) * r, .9, 4, 0xb03cff, .4, i * .02) } this.light(x, z, 9, 0xa030ff, .5); this.wave(x, z, 2.6, 0xc46bff, .45); this.sparks(x, .8, z, 18, 9, 0xd58bff); this.decal('scorch', x, z, 3.6, 0xffffff, .8, 4) }
@@ -85,7 +88,10 @@ export class Effects {
       else (p.flat ? G : S).put(f, p.x, p.y, p.z, s * p.asp, s, p.rot, r, g, b, al, p.add, 0, 0, p.bias)
     }
     L.length = k
-    const zc = behind - 9 // Laub treibt mit und wiederholt sich
-    for (let li = Math.min(34, Math.round(22 * this.leafy)); li--;) { const l = this.leaves[li]; l.y -= dt * (.6 + l.s * 2); l.x += dt * (1.1 + Math.sin(this.time * 1.3 + l.p) * 1.4); if (l.y < 0) { l.y = 9; l.x = rand(-12, 9) } if (l.x > 12) l.x -= 24; const z = zc - 42 + ((((l.z - zc) % 50) + 50) % 50); S.hex(frames.leaf[0], l.x, l.y, z, l.s * Math.cos(this.time * 2.3 + l.p), l.s, this.time * 1.1 + l.p, l.c) }
+    this.blitz.k = Math.max(0, this.blitz.k - this.blitz.ab * dt); const zc = behind - 9, art = this.luft // Laub, Schnee, Glut oder Irrlichter treiben mit und wiederholen sich
+    for (let li = Math.min(34, Math.round(22 * this.leafy)); li--;) { const l = this.leaves[li]; if (art !== 'laub') {
+        const auf = art !== 'schnee', w = Math.sin(this.time * (auf ? .9 : 1.5) + l.p * 3); l.y += dt * (auf ? .35 + l.s * 1.6 : -1.1 - l.s * 3); l.x += dt * w * (auf ? .7 : 1); if (l.y > 9) l.y = 0; else if (l.y < 0) { l.y = 9; l.x = rand(-11, 11) } const z = zc - 42 + ((((l.z - zc) % 50) + 50) % 50)
+        if (art === 'schnee') S.hex(frames.soft[0], l.x, l.y, z, l.s * .55, l.s * .55, 0, 0xf2f8ff, 1, .85); else { const p = .55 + .45 * Math.sin(this.time * 2.1 + l.p * 5), irr = art === 'irrlicht'; S.hex(frames.glow[0], l.x, irr ? l.y * .35 + .3 : l.y, z, irr ? .9 : l.s, irr ? .9 : l.s * 1.3, 0, irr ? 0x5dffa0 : 0xff8a34, 1.1, p * (irr ? .6 : .9), 1) } continue }
+      l.y -= dt * (.6 + l.s * 2); l.x += dt * (1.1 + Math.sin(this.time * 1.3 + l.p) * 1.4); if (l.y < 0) { l.y = 9; l.x = rand(-12, 9) } if (l.x > 12) l.x -= 24; const z = zc - 42 + ((((l.z - zc) % 50) + 50) % 50); S.hex(frames.leaf[0], l.x, l.y, z, l.s * Math.cos(this.time * 2.3 + l.p), l.s, this.time * 1.1 + l.p, l.c) }
   }
 }

@@ -27,7 +27,7 @@ export const CHUNKS: Record<string, { tag: Tag; from: number; run: (c: Ctx) => n
   waffe:      { tag: 'plus', from: 1, run: c => { pair(c, { op: 'weapon', n: 1 }, pump(c, c.g * .8, c.g * 1.7)); c.W++; return 22 } },
   zweifass:   { tag: 'plus', from: 1, run: c => { barrel(c, c.at, -3, 1.1, 1); if (spare(c)) c.ev.push({ at: c.at + 1, type: 'barrel', x: 3, hp: hp(c, 1.4), reward: { weapon: 1 } }); else barrel(c, c.at + 1, 3, 1.7, 1.6); return 24 } },
   dreifass:   { tag: 'plus', from: 2, run: c => { barrel(c, c.at, 3.2 * c.s, .7, .5); barrel(c, c.at + 9, -3.2 * c.s, .7, .6); barrel(c, c.at + 18, 0, .9, .8); return 36 } },
-  dreier:     { tag: 'plus', from: 2, run: c => { c.ev.push({ at: c.at, type: 'gates', panels: [{ def: c.s < 0 ? add(c.g * .4) : pump(c, 0, c.g * 1.2), x0: -4.7, x1: -1.7 }, { def: add(-c.E * .22 - 2), x0: -1.5, x1: 1.5 }, { def: c.s < 0 ? pump(c, 0, c.g * 1.2) : add(c.g * .4), x0: 1.7, x1: 4.7 }] }); return 22 } },
+  dreier:     { tag: 'plus', from: 2, run: c => { c.ev.push({ at: c.at, type: 'gates', panels: [{ def: c.s < 0 ? add(c.g * .4) : pump(c, 0, c.g * 1.2), x0: -4.7, x1: -1.7 }, { def: add(-c.E * .2 - .6), x0: -1.5, x1: 1.5 }, { def: c.s < 0 ? pump(c, 0, c.g * 1.2) : add(c.g * .4), x0: 1.7, x1: 4.7 }] }); return 22 } },
   schieber:   { tag: 'plus', from: 3, run: c => { pair(c, add(-c.E * .2 - 2), pump(c, c.g * .6, c.g * 1.3), c.at, 1.6); return 24 } },
   zickzack:   { tag: 'plus', from: 2, run: c => { const k = Math.max(1, Math.round(c.g * 1.1 / 9)); for (let i = 0; i < 3; i++) c.ev.push({ at: c.at + i * 15, type: 'banners', x: (i % 2 ? -1 : 1) * 3.4 * c.s, n: k, count: 3, gap: 3 }); return 50 } },
   fallentor:  { tag: 'falle', from: 2, run: c => { const w = 2.7, x = c.s * (1 + c.r() * 2), a = Math.max(-4.7, x - w / 2), b = Math.min(4.7, x + w / 2), bad = () => add(-c.E * .3 - 2); c.ev.push({ at: c.at, type: 'gates', panels: [{ def: bad(), x0: -4.7, x1: a - .1 }, { def: add(c.g), x0: a, x1: b }, { def: bad(), x0: b + .1, x1: 4.7 }].filter(p => p.x1 - p.x0 > .8) }); return 22 } },
@@ -46,7 +46,7 @@ export const CHUNKS: Record<string, { tag: Tag; from: number; run: (c: Ctx) => n
   feuergasse: { tag: 'falle', from: 6, run: c => { for (let i = 0; i < 4; i++) c.ev.push({ at: c.at + i * 8, type: 'fire', x: (i % 2 ? 2.6 : -2.6) * c.s, w: 5, per: 2.6, ph: i * .7 }); return 38 } },
   feuertor:   { tag: 'falle', from: 6, run: c => { c.ev.push({ at: c.at, type: 'fire', x: -2.5, w: 4.8, per: 2.2, ph: 0 }, { at: c.at, type: 'fire', x: 2.5, w: 4.8, per: 2.2, ph: 1.1 }); pair(c, pump(c, c.g * .5, c.g * 1.2), times(c), c.at + 9); return 32 } },
   sperre:     { tag: 'mix', from: 3, run: c => { c.ev.push({ at: c.at, type: 'fence', x: 2.4 * c.s, w: 4.6, hp: hp(c, 1.3) }); barrel(c, c.at + 7, 2.6 * c.s, .8, 1.5); pack(c, c.at + 6, 'grunt', foes(c, 1.6), -2.4 * c.s, 4.4); return 32 } },
-  riegel:     { tag: 'kampf', from: 4, run: c => { c.ev.push({ at: c.at, type: 'fence', x: -2.45, w: 4.8, hp: hp(c, c.s < 0 ? 1.1 : 1.7) }, { at: c.at, type: 'fence', x: 2.45, w: 4.8, hp: hp(c, c.s < 0 ? 1.7 : 1.1) }); pack(c, c.at + 9, 'grunt', foes(c, 2.4)); return 36 } },
+  riegel:     { tag: 'kampf', from: 4, run: c => { c.ev.push({ at: c.at, type: 'fence', x: -2.45, w: 4.8, hp: hp(c, c.s < 0 ? .7 : 1.2) }, { at: c.at, type: 'fence', x: 2.45, w: 4.8, hp: hp(c, c.s < 0 ? 1.2 : .7) }); pack(c, c.at + 11, 'grunt', foes(c, 2)); return 36 } },
   spur:       { tag: 'mix', from: 1, run: c => { const k = Math.max(1, Math.round(c.g * 1.25 / 10)); c.ev.push({ at: c.at, type: 'banners', x: 3.6 * c.s, n: k, count: 10, gap: 4 }); pack(c, c.at + 6, 'grunt', foes(c, 5), -1.4 * c.s, 6.8); bomb(c, c.at + 4, -2.4 * c.s, .5); bomb(c, c.at + 12, -.4 * c.s, .5); return 58 } },
   hinterhalt: { tag: 'mix', from: 3, run: c => { barrel(c, c.at + 8, 0, 1.2, 1.5); pack(c, c.at + 3, 'grunt', foes(c, 1.2), -3.6, 2.4); pack(c, c.at + 3, 'grunt', foes(c, 1.2), 3.6, 2.4); return 32 } },
   schatz:     { tag: 'mix', from: 5, run: c => { const k = Math.max(1, Math.min(3, Math.round(foes(c, 1.6) * 2 / 45))); pack(c, c.at, 'brute', k, 2.6 * c.s, 4); barrel(c, c.at + 8, 2.2 * c.s, .8, 1); barrel(c, c.at + 11, 3.8 * c.s, .8, 1); pack(c, c.at + 6, 'grunt', foes(c, .9), -2.8 * c.s, 3.6); return 34 } },
@@ -55,7 +55,7 @@ export const CHUNKS: Record<string, { tag: Tag; from: number; run: (c: Ctx) => n
 }
 
 export function ending(kind: EndKind, c: Ctx): EndDef {
-  const d = dps(c), w: Wave[][] = [], k = (s: number) => Math.min(100 + c.n * 6, foes(c, s * .8))
+  const d = dps(c), w: Wave[][] = [], k = (s: number) => Math.min(40 + c.n * 22, foes(c, s * .8))
   if (kind === 'horde') {
     w.push([{ kind: 'grunt', n: k(3.4), x: 0, width: 9 }], [{ kind: 'grunt', n: k(1.9), x: -3 * c.s, width: 3.6 }, { kind: 'grunt', n: k(1.9), x: 3 * c.s, width: 3.6 }])
     if (c.n > 1) w.push([{ kind: 'brute', n: Math.max(1, Math.min(4, Math.round(k(1.7) * 2 / 45))), x: 2 * c.s, width: 5 }, { kind: 'grunt', n: k(1.6), x: -1.5 * c.s, width: 6 }])

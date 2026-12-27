@@ -78,14 +78,20 @@ for i, n in enumerate(['troll_02', 'troll_01', 'troll_03', 'grunt_03']): mix(f't
 mix('bossHit0', L('wood hit 17', 0, 0, .9), L('punch soft thud 7', -4, 0, 1), dur=.15, drive=1.2, lo=110); mix('bossHit1', L('wood hit 31', 0, 0, .85), L('punch soft thud 9', -4, 0, 1), dur=.15, drive=1.2, lo=110)
 mix('warn', L('swoosh 9', 0, 0, .62, lo=140, hi=3200, attack=.16, fade=.2), L('swoosh 8', -5, .1, .8, lo=250, hi=4000, attack=.1, fade=.15), dur=.62, drive=1.1, lo=130)  # Ausholen: nur Luft, nichts klingelt
 # Felsbrocken: erst das Rauschen im Flug, dann Stein auf Stein, zum Schluss rieselt es
-mix('fall0', L('swoosh 7', 0, 0, .5, lo=180, hi=2600, attack=.3, fade=.2), L('swoosh 9', -4, .2, .55, lo=250, hi=3000, attack=.25, fade=.2), dur=.95, drive=1.1, lo=150)
+# Pfeifen beim Fallen: echte Okarina (VCSL, CC0), beim Abspielen immer langsamer gedreht, damit der Ton stürzt
+def sturz(n, von, bis, dur, db, wob=.012):
+    x = load(n)[int(1.5 * SR):]; m = int(dur * SR); t = np.arange(m) / m; v = von * (bis / von) ** (t ** 1.25) * (1 + wob * np.sin(2 * np.pi * 7 * t * dur) * t)
+    y = np.interp(np.cumsum(v), np.arange(len(x)), x); h = np.minimum(1, t / .12) * (.35 + .65 * t ** 1.3); k = int(.05 * SR); h[-k:] *= np.linspace(1, 0, k); y = y * h
+    return y / np.abs(y).max() * 10 ** (db / 20), 0
+for i, (n, a, b) in enumerate([('~okarina_hoch', 1.12, .42), ('~okarina_tief', 1.22, .46)]):
+    mix(f'fall{i}', sturz(n, a, b, 1.2, 0), L('swoosh 7', -9, .25, .5, lo=300, hi=3200, attack=.3, fade=.2), dur=1.25, drive=1.05, lo=250)
 for i, (g, m, k1, k2) in enumerate([(9, 24, 16, 11), (25, 8, 28, 3), (15, 20, 12, 17)]):
     mix(f'brocken{i}', L(f'rock {g} low', 0, 0, 1.15), L(f'rock {m} low', -4, .015, 1.45), L('land in dirt 1', -8, .03, 1.1), L(f'rock {k1} low', -11, .17, 1.8), L(f'rock {k2} low', -15, .3, 2.1), drive=1.25, dur=.8, lo=85)
 mix('miss', L('swoosh 9', 0, 0, .8, lo=250), L('swoosh 2', -3, .06, 1.2), dur=.6, drive=1.2)
 # Klinge: Luft, Stahl, Treffer
 for i, (sw, m, f) in enumerate([(9, 6, 4), (2, 9, 9), (8, 4, 13)]): mix(f'slash{i}', L(f'swoosh {sw}', 0, 0, 1.7, lo=500, dur=.16), L(f'metal hits metal {m}', -9, .03, 1.35, dur=.14), L(f'wood hit {18 + f}', -8, .03, 1.4), dur=.22, drive=1.1, lo=150)
 # Magierkugel platzt: Glas und Luft
-for i, (g, p) in enumerate([(5, 3), (7, 9)]): mix(f'orb{i}', L(f'punch soft thud {p}', -2, 0, 1), L(f'glass clink {g}', -5, .01, 1), L('swoosh 3', -3, 0, 1.2, dur=.25), dur=.34, drive=1.1, lo=140)
+for i, (p, s, v) in enumerate([(3, 3, .8), (9, 7, .92), (5, 9, .72)]): mix(f'orb{i}', L(f'swoosh {s}', 0, 0, v, lo=160, hi=1500, dur=.3, attack=.02, fade=.18), L(f'punch soft thud {p}', -3, .015, .9, hi=750), L('swoosh 8', -9, .07, .6, lo=250, hi=2200, dur=.3, attack=.05, fade=.2), dur=.46, drive=1.05, lo=110)  # Zauberkugel verpufft: weiches Wuff, kein Glas
 # Schild hält, Säge greift, Hexe zaubert
 for i, m in enumerate([5, 8, 11]): mix(f'clang{i}', L(f'~metalPot{i + 1}', 0, 0, 1.1, dur=.2), L(f'wood hit {m + 3}', -4, 0, 1.2), dur=.22, drive=1.1, lo=180)  # Topfdeckel statt Klinge
 mix('saw0', L('metal clang 4', 0, 0, 1.2, dur=.4), L('metal hits metal 3', -3, .05, 1.5, dur=.2), L('wood hit 12', -4), dur=.45, drive=1.6)

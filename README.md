@@ -5,6 +5,12 @@ Mittelalterlicher Armee-Runner fürs Handy im Hochformat. Three.js, TypeScript, 
 - `npm install`, `npm run dev`: Entwicklung. `npm run build`: eine einzige `dist/index.html`.
 - `src/feldzug.ts` sechs Orte mit je zehn Leveln, `src/hand.ts` Bausteine daraus, `src/gen.ts` weitere Bausteine, `src/config.ts` alle Werte, `tools/render/` Blender-Skripte für die Grafik.
 - `src/plan.json` und `src/haerte.json` sind gemessen (Armeegröße je Schritt, Härte je Level), `src/hand.ts` liest sie. Neu messen: `node tools/messen.ts LEVEL`.
+- `heer(n)` in `src/feldzug.ts` legt fest, wie groß das Heer in Level n wird. `mass()` in `src/hand.ts` hält Tore, Fässer und Fahnen daran.
+- Nach `tools/render/pack.py` einmal `tools/render/mischen.py QUELLE ZIEL` für `src/gfx/fx.webp`: dämpft die Zauberfarben.
+- Jeder Ort hat eigene Gegner: Figuren in `tools/render/orte.py`, rendern mit `bake_fig.py ORT_ROLLE`, packen mit `pack_orte.py OUT src/gfx` (`gegner-ORT.webp`), Bilder für „Neuer Gegner“ mit `port_orte.py`.
+- Der besondere Gegner je Ort (`bes`) hat sein Verhalten in `besTut`, `besTot` und `mutig` in `src/game.ts`, Werte in `CFG.bes`, Texte in `BES` in `src/main.ts`. `besondere()` in `src/hand.ts` setzt ihn in die Level.
+- Licht auf den Figuren (Laternen, Herberts Lampe, Explosionen) rechnet der Eckpunkt-Shader in `src/sprites.ts`. Straßenfarbe und Schwebeteilchen je Ort stehen in `WEG` in `src/view.ts`.
+- `mehr()` passt Horden dem Heer an, nach oben und nach unten. Werte in `CFG.crowd`.
 - Quellen und Lizenzen: `QUELLEN.md`.
 
 ## Neue Version auf die Handys bringen

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { CFG, MOODS, TROOPS, type MoodId, type Level, type PlaceId, type TroopId } from './config.ts'
 import { fireOn, type Game, type Panel, type Pickup, type Thing, type Zone } from './game.ts'
-import { Sprites, fogUniforms, frames, loadSprites, loadTexture, textures } from './sprites.ts'
+import { Sprites, fogUniforms, frames, gegner, setGegner, loadSprites, loadTexture, textures } from './sprites.ts'
 import { Effects } from './effects.ts'
 import geo from './gfx/geo.json'
 import roadUrl from './gfx/road.webp'
@@ -36,18 +36,29 @@ const RAU = (() => {
   for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) for (let k = 0; k < 3; k++) im.data[(v * n + u) * 4 + k] = 255 * (f(u, v, 6, k) * .55 + f(u, v, 13, k + 5) * .3 + f(u, v, 29, k + 9) * .15), im.data[(v * n + u) * 4 + 3] = 255
   x.putImageData(im, 0, 0); const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; return t
 })(), zeitU = { value: 0 }
-function weich(m: T.MeshBasicMaterial, mix: number, wasch: number, zieh = 0) {
+/** Jeder Ort färbt seine Straße: Flecken aus Moos, Reif, Ruß oder Laub, am Rand mehr als in der Mitte. pf = Pfützen bei Regen, rand = dunklere Bildränder */
+const wegU = { fleck: { value: new T.Color() }, fleckK: { value: 0 }, ton: { value: new T.Color(1, 1, 1) }, pf: { value: 0 }, himmelC: { value: new T.Color() }, bild: { value: new T.Vector2(1, 1) } }
+const WEG: Record<PlaceId, { fleck: number; k: number; ton: number[]; luft: 'laub' | 'schnee' | 'glut' | 'irrlicht' }> = {
+  damm: { fleck: 0xb8652a, k: .3, ton: [1.04, 1, .95], luft: 'laub' }, dorf: { fleck: 0x8d9a3e, k: .4, ton: [1.03, 1, .95], luft: 'laub' }, friedhof: { fleck: 0x4f7a45, k: .55, ton: [.94, 1.03, .98], luft: 'irrlicht' },
+  mine: { fleck: 0xd4ecff, k: .62, ton: [.97, 1.02, 1.08], luft: 'schnee' }, verlies: { fleck: 0x7a3626, k: .6, ton: [1.14, .96, .92], luft: 'glut' }, burg: { fleck: 0x8b8f7a, k: .4, ton: [1.03, 1.01, .97], luft: 'glut' },
+}
+function weich(m: T.MeshBasicMaterial, mix: number, wasch: number, zieh = 0) { // zieh nur bei der Straße
   m.onBeforeCompile = s => {
-    s.uniforms.rau = { value: RAU }; s.uniforms.zeit = zeitU
+    s.uniforms.rau = { value: RAU }; s.uniforms.zeit = zeitU; Object.assign(s.uniforms, wegU)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 wo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wq = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nwo = (modelMatrix * wq).xz;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 wo; uniform sampler2D rau; uniform float zeit;').replace('#include <map_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 wo; uniform sampler2D rau; uniform float zeit, fleckK, pf; uniform vec3 fleck, ton, himmelC; uniform vec2 bild;').replace('#include <map_fragment>', `
       vec3 rn = texture2D(rau, wo * .021).rgb; vec2 qu = vMapUv${zieh ? ` + (texture2D(rau, wo * .09).rg - .5) * vec2(${zieh.toFixed(4)}, ${(zieh * .8).toFixed(4)})` : ''};
-      vec4 sc = texture2D(map, qu), wa = texture2D(map, qu, ${wasch.toFixed(1)}); sc.rgb = mix(sc.rgb, wa.rgb, ${mix.toFixed(2)});
+      ${wasch < 1.5 ? 'vec4 sc = texture2D(map, qu, .35);' : `vec4 sc = texture2D(map, qu), wa = texture2D(map, qu, ${wasch.toFixed(1)}); sc.rgb = mix(sc.rgb, wa.rgb, ${mix.toFixed(2)});`}
       float li = smoothstep(.40, .62, texture2D(rau, wo * .034 + vec2(zeit * .006, zeit * .003)).g * .6 + texture2D(rau, wo * .061 - vec2(zeit * .004, 0.)).b * .4);
-      sc.rgb *= mix(vec3(.90, .93, 1.), vec3(1.09, 1.04, .94), rn.r) * mix(vec3(.86, .88, .95), vec3(1.08, 1.05, .98), li); diffuseColor *= sc;`)
+      sc.rgb *= mix(vec3(.90, .93, 1.), vec3(1.09, 1.04, .94), rn.r) * mix(vec3(.86, .88, .95), vec3(1.08, 1.05, .98), li);
+      ${zieh ? `float hl = dot(sc.rgb, vec3(.4, .4, .2)), am = smoothstep(1., 5., abs(wo.x)); vec3 r2 = texture2D(rau, wo * vec2(.075, .06) + .37).rgb;
+      sc.rgb = mix(sc.rgb * ton, fleck * (.35 + hl * 1.5), smoothstep(.52 - am * .12, .68 - am * .1, r2.b) * fleckK * (.35 + .65 * am));
+      float pz = smoothstep(.55, .60, r2.r) * pf; sc.rgb = mix(sc.rgb * (1. - pf * .12), himmelC * (.55 + .35 * li) + wa.rgb * .25, pz * .55);` : ''}
+      vec2 sv = gl_FragCoord.xy / bild - .5; sc.rgb *= 1.03 - dot(sv * vec2(1.05, .8), sv * vec2(1.05, .8)) * .62; diffuseColor *= sc;`)
   }; m.customProgramCacheKey = () => `weich${mix}|${wasch}|${zieh}`; return m
 }
 const QUALITY = [{ px: 2.2, fx: 1 }, { px: 2, fx: 1 }, { px: 1.8, fx: 1 }, { px: 1.6, fx: .9 }, { px: 1.35, fx: .75 }, { px: 1.15, fx: .55 }, { px: 1, fx: .4 }]
+const GEGNER = import.meta.glob('./gfx/gegner-*.webp', { eager: true, import: 'default' }) as Record<string, string>
 const HORIZONT = import.meta.glob('./gfx/horizont-*.webp', { eager: true, import: 'default' }) as Record<string, string>
 // Orte: Bilder für Straße, Boden, Aufbauten und die Plätze der Laternen [Seite × Abstand, Meter, Höhe]
 const PLACES: Record<PlaceId, { tex: string[]; geo: string; lamps: number[][] }> = {
@@ -95,11 +106,13 @@ const panelText = (p: Panel) => p.def.op === 'mul' ? (p.def.n < 1 ? '−' + Math
 const panelColor = (p: Panel) => p.def.op === 'add' ? (p.value < 0 ? 0xff3352 : 0x22b8f0) : p.def.op === 'mul' ? p.def.n < 1 ? 0xff3352 : 0x9a5cff : 0xffa41c
 
 export const SPRITE: Record<TroopId, string> = { bow: 'unit', sword: 'sword', knight: 'knight', mage: 'mage' }
-const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shaman', spear: 'spear' } as Record<string, string>
+const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shaman', spear: 'spear', bes: 'x' } as Record<string, string>
+/** Größe und Farbe der besonderen Gegner */
+const BES = .98, BESFARBE: Record<PlaceId, number> = { damm: 0xff9a2a, dorf: 0xffc05a, friedhof: 0x4dff8a, mine: 0xff5a1e, verlies: 0xff4a3a, burg: 0xff3040 }
 export class View {
   fx = new Effects(); r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(55, 1, 2, 110); time = 0; unitsPerPixel = .02; scaleCam = 1; quality = 0; fps = 60; low = 0
   private doors: T.Mesh[] = []; place: PlaceId | '' = ''; private want: PlaceId = 'damm'; private sets: { o: T.InstancedMesh; m: T.MeshBasicMaterial }[] = []; private chaseK = 0; private world = 0xffffff
-  private himmel!: T.Mesh; private hu = { karte: { value: null as T.Texture | null }, wolken: { value: null as T.Texture | null }, sky: { value: new T.Color() }, oben: { value: new T.Color() }, licht: { value: new T.Color() }, zeit: { value: 0 }, dunst: { value: .4 }, da: { value: 0 } }
+  private himmel!: T.Mesh; private hu = { karte: { value: null as T.Texture | null }, wolken: { value: null as T.Texture | null }, sky: { value: new T.Color() }, oben: { value: new T.Color() }, licht: { value: new T.Color() }, zeit: { value: 0 }, dunst: { value: .4 }, lauf: { value: 0 }, da: { value: 0 } }
   private S!: Sprites; private G!: Sprites; private scrollers: T.Object3D[] = []; private castle!: T.Mesh; private rags: Rag[] = []
   private boss = new T.Group(); private part: Record<string, T.Mesh> = {}; private bossU = { map: { value: null as T.Texture | null }, flash: { value: 0 }, glow: { value: 0 }, rage: { value: 0 }, amb: { value: new T.Color(1, 1, 1) } }
   private hak = 0; private warm = 0; private trauma = 0; private kick = 0; private camX = 0; private px = 2; private good = 0; private tries = 0; private slow = 0; private count = 0; private worst = 0; private maxPx = 2; private bossFall = 0; private slamT = 1; private roll = 0; private v = new T.Vector3(); private mats: T.MeshBasicMaterial[] = []; private lamp = 1; private gd = 0; private rain = 0; private far = 0; private bogen = new T.Group(); private tuchU = { t: { value: 0 }, weg: { value: 0 }, licht: { value: new T.Color() }, fc: { value: new T.Color() }, fr: { value: new T.Vector2() } }; private O!: Sprites; private R!: Sprites; private guss!: T.Mesh; private gu = { zeit: { value: 0 }, vor: { value: 0 }, lauf: { value: 0 }, breit: { value: .01 } }; private lastD = 0; private tropf = Array.from({ length: 34 }, () => ({ x: 0, z: 0, t: rand(0, .3) })); private steck = Array.from({ length: 160 }, () => ({ x: 0, f: 0, t: 9, r: 0 })); private steckN = 0
@@ -119,10 +132,10 @@ export class View {
     this.hu.wolken.value = await loadTexture(HORIZONT['./gfx/horizont-wolken.webp']); this.hu.wolken.value.wrapS = T.RepeatWrapping
     // Himmel mit Verlauf, ziehenden Wolken und der fernen Landschaft des Ortes
     this.himmel = new T.Mesh(new T.PlaneGeometry(150, 100).translate(0, 46, 0), new T.ShaderMaterial({ uniforms: this.hu, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform sampler2D karte, wolken; uniform vec3 sky, oben, licht; uniform float zeit, dunst, da; varying vec2 u;
+      fragmentShader: `uniform sampler2D karte, wolken; uniform vec3 sky, oben, licht; uniform float zeit, dunst, da, lauf; varying vec2 u;
         void main(){ float y = u.y * 100. - 4.; vec3 c = mix(sky, oben, smoothstep(4., 58., y)); vec2 w = vec2(u.x * 1.7 + zeit * .0035, (y - 12.) / 30.); vec4 k = texture2D(wolken, w); if (w.y > 0. && w.y < 1.) c = mix(c, mix(k.rgb * licht, sky, .45), k.a * .8);
-          vec2 h = vec2((u.x - .5) * 1.5 + .5, (y + 3.) / 33.); if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(karte, h, -.5); c = mix(c, mix(f.rgb * licht, sky, dunst + (1. - dunst) * (1. - smoothstep(0., .3, h.y)) * .75), f.a * da); } gl_FragColor = vec4(c, 1.); }` })); this.himmel.frustumCulled = false; this.himmel.renderOrder = -5; sc.add(this.himmel)
-    this.G = new Sprites(sc, 2400, true, 2); this.S = new Sprites(sc, 4600, false, 5); this.bauBogen(); this.O = new Sprites(sc, 160, true, 6); this.R = new Sprites(sc, 60, false, 7) // O = Schatten und Zielringe, die auf der Armee liegen; R = Brocken im Flug darüber
+          vec2 h = vec2((u.x - .5) * 1.5 + .5, (y + 3.) / 33.); if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(karte, h, -.5); c = mix(c, mix(f.rgb * licht, sky, mix(dunst + (1. - dunst) * (1. - smoothstep(0., .3, h.y)) * .75, 1. - (1. - max(dunst, .55)) * smoothstep(.03, .62, h.y), lauf)), f.a * da); } gl_FragColor = vec4(c, 1.); }` })); this.himmel.frustumCulled = false; this.himmel.renderOrder = -5; sc.add(this.himmel)
+    this.G = new Sprites(sc, 2400, true, 2); this.S = new Sprites(sc, 4600, false, 5); this.bauBogen(); this.bauSchilder(); this.O = new Sprites(sc, 160, true, 6); this.R = new Sprites(sc, 60, false, 7) // O = Schatten und Zielringe, die auf der Armee liegen; R = Brocken im Flug darüber
     // Regen: jeder Tropfen fällt in der Welt; der Strich zeigt dorthin, wohin er aus Sicht der laufenden Kamera wirklich fliegt
     const N = 420, ra = new Float32Array(N * 16), rq = new Float32Array(N * 8), ri: number[] = []; for (let i = 0; i < N; i++) { const p = [Math.random(), Math.random(), Math.random(), Math.random()]; for (let j = 0; j < 4; j++) { ra.set(p, (i * 4 + j) * 4); rq[(i * 4 + j) * 2] = j & 1 ? 1 : -1; rq[(i * 4 + j) * 2 + 1] = j >> 1 } ri.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3) }
     const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 12), 3)); rg.setAttribute('a', new T.BufferAttribute(ra, 4)); rg.setAttribute('q', new T.BufferAttribute(rq, 2)); rg.setIndex(ri)
@@ -137,8 +150,8 @@ export class View {
   /** Ort wechseln: lädt dessen Bilder und gibt die des vorigen Ortes wieder frei */
   async setPlace(id: PlaceId) {
     this.want = id; if (this.place === id) return
-    const Q = PLACES[id], G = geo as unknown as Record<string, Packed>, [road, ground, props, fern] = await Promise.all([...Q.tex, HORIZONT[`./gfx/horizont-${id}.webp`]].map(u => loadTexture(u))); if (this.want !== id || this.place === id) return
-    this.hu.karte.value?.dispose(); this.hu.karte.value = fern; this.hu.da.value = 1; road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 8; ground.anisotropy = 8; props.anisotropy = 4
+    const Q = PLACES[id], G = geo as unknown as Record<string, Packed>, [road, ground, props, fern, leute] = await Promise.all([...[...Q.tex, HORIZONT[`./gfx/horizont-${id}.webp`]].map(u => loadTexture(u)), loadTexture(GEGNER[`./gfx/gegner-${id}.webp`], true)]); if (this.want !== id || this.place === id) return
+    this.r.initTexture(leute); setGegner(id, leute); { const w = WEG[id]; wegU.fleck.value.set(w.fleck); wegU.fleckK.value = w.k; wegU.ton.value.setRGB(w.ton[0], w.ton[1], w.ton[2]); this.fx.luft = w.luft; fogUniforms.lampen.value.forEach((v, i) => { const l = Q.lamps[i]; v.set(l ? l[0] : 99, l ? l[1] : 0) }) } this.hu.karte.value?.dispose(); this.hu.karte.value = fern; this.hu.da.value = 1; road.wrapT = ground.wrapT = T.RepeatWrapping; road.anisotropy = 8; ground.anisotropy = 8; props.anisotropy = 4
     for (const q of this.sets) { this.scene.remove(q.o); q.o.geometry.dispose(); q.o.dispose(); q.m.map?.dispose(); q.m.dispose(); this.mats.splice(this.mats.indexOf(q.m), 1) } this.sets = []; this.scrollers = []
     for (const [g, map] of [[unpack(G['props' + Q.geo]), props], [unpack(G['ground' + Q.geo]), ground], [new T.PlaneGeometry(11.4, P).rotateX(-Math.PI / 2), road]] as const) {
       const m = map === road ? weich(new T.MeshBasicMaterial({ map }), .42, 2.2, .021) : map === ground ? weich(new T.MeshBasicMaterial({ map }), .35, 1.8) : weich(new T.MeshBasicMaterial({ map }), .3, 1.2), o = new T.InstancedMesh(g, m, STUECKE), k = new T.Matrix4(); m.color.set(this.world); for (let i = 0; i < STUECKE; i++) o.setMatrixAt(i, k.makeTranslation(0, 0, P - i * P)); o.frustumCulled = false; this.r.initTexture(map); this.scene.add(o); this.scrollers.push(o); this.sets.push({ o, m }); this.mats.push(m)
@@ -150,6 +163,7 @@ export class View {
   strecke(L: Level) {
     this.lv = L; if (this.gassen) { this.scene.remove(this.gassen); this.gassen.geometry.dispose(); this.gassen = null } if (!this.stein.length) return
     const pos: number[] = [], uv: number[] = [], col: number[] = []
+    for (const e of L.events) if (e.type === 'sign') this.tafel(`${e.danger ? 1 : 0}|${e.text ?? ''}|${e.art ?? ''}`)
     for (const e of L.events) if (e.type === 'fork') for (const x of e.ways === 3 ? [-1.75, 1.75] : [0]) for (let k = Math.floor((e.at - P) / P); k <= (e.at + e.len) / P + 1; k++) for (const q of this.stein) {
       const f = k * P - q.z; if (f < e.at || f > e.at + e.len) continue
       for (let i = 0; i < q.p.length; i += 3) pos.push(x + q.p[i] * (e.ways === 3 ? .72 : 1), q.p[i + 1], q.p[i + 2] - k * P); for (const u of q.u) uv.push(u); for (const u of q.c) col.push(u)
@@ -158,12 +172,12 @@ export class View {
   }
   setMood(id: MoodId, bossAt: number, tor = true) {
     const m = MOODS[id], c = m.sky; this.scene.background = new T.Color(c); fogUniforms.fc.value.set(c); fogUniforms.fr.value.set(m.fog[0], m.fog[1]); fogUniforms.amb.value.set(m.fig); this.scene.fog = new T.Fog(c, m.fog[0], m.fog[1])
-    this.hu.sky.value.set(c); this.hu.licht.value.set(m.world); this.hu.dunst.value = id === 'nebel' ? .68 : id === 'regen' ? .5 : .3; this.hu.oben.value.set(c).lerp(new T.Color(m.oben), .8); this.castleOn = tor
-    this.tuchU.licht.value.set(m.world); this.tuchU.fc.value.set(c); this.tuchU.fr.value.set(m.fog[0], m.fog[1]); this.world = m.world; for (const x of this.mats) x.color.set(m.world); this.bossU.amb.value.set(m.fig); this.lamp = m.lamp; this.rain = m.rain; this.fx.leafy = m.leaves; this.atCastle = -(bossAt + 32)
+    this.hu.sky.value.set(c); this.hu.licht.value.set(m.world);  { const l = this.hu.licht.value; this.fx.licht = { r: l.r, g: l.g, b: l.b } } this.hu.dunst.value = id === 'nebel' ? .68 : id === 'regen' ? .5 : .3; this.hu.oben.value.set(c).lerp(new T.Color(m.oben), .8); this.castleOn = tor
+    this.tuchU.licht.value.set(m.world); this.tuchU.fc.value.set(c); this.tuchU.fr.value.set(m.fog[0], m.fog[1]); this.world = m.world; for (const x of this.mats) x.color.set(m.world); this.bossU.amb.value.set(m.fig); this.lamp = m.lamp; this.rain = m.rain; wegU.pf.value = m.rain; wegU.himmelC.value.set(c).multiply(this.hu.licht.value); fogUniforms.lampe.value = Math.max(0, m.lamp - .5) * .62; this.fx.leafy = m.leaves; this.atCastle = -(bossAt + 32)
   }
   setQuality(q: number) { this.quality = q; try { localStorage.setItem('funkenheer.q', String(q)) } catch { /* egal */ } this.px = Math.min(this.maxPx, QUALITY[q].px); this.fx.amount = QUALITY[q].fx; this.resize() }
   resize() {
-    const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.px); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix()
+    const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.px); this.r.setSize(w, h, false); this.r.getDrawingBufferSize(wegU.bild.value); this.cam.aspect = w / h; this.cam.updateProjectionMatrix()
     this.scaleCam = Math.max(.95, Math.min(1.7, 10.9 / (18 * this.cam.aspect))); this.unitsPerPixel = 2 * 17.3 * this.scaleCam * Math.tan(27.5 * Math.PI / 180) / h
   }
   squad: TroopId[] = ['bow']
@@ -183,6 +197,7 @@ export class View {
   stage = false; private atCastle = 0; private empty = { units: [], things: [], enemies: [], arrows: [], pickups: [], zones: [], count: 0, dist: 0, boss: null }
   render(g: Game, dt: number, realDt: number) {
     if (this.stage) g = Object.assign(Object.create(g), this.empty) as Game; this.castle.position.z = this.stage ? -40 : this.atCastle
+    { const b = this.fx.blitz, u = fogUniforms; u.blitz.value.set(b.x, b.z, Math.max(1, b.r), b.k * .9); u.blitzC.value.set(b.c); u.herbert.value.set(g.x + .4, -(g.dist + g.rz * .35), g.count > 0 && !this.stage ? Math.max(0, this.lamp - .7) * .3 : 0) }
     this.time += dt; zeitU.value = this.time; this.gd = g.dist; const t = this.time, S = this.S, G = this.G; S.begin(); G.begin(); this.O.begin(); this.R.begin()
     this.count++; this.slow += realDt; this.worst = Math.max(this.worst, realDt) // Auflösung und Partikelmenge automatisch senken, wenn das Handy nicht hinterherkommt
     if (this.slow >= 1) { this.fps = Math.round(this.count / this.slow); this.low = Math.round(1 / this.worst); this.worst = 0; this.hak = this.low < 50 ? this.hak + 1 : Math.max(0, this.hak - .12); if ((this.fps < 56 && this.warm++ > 1 || this.hak >= 4) && this.quality < QUALITY.length - 1) { this.setQuality(this.quality + 1); this.warm = this.good = this.hak = 0; this.tries++ } else if (this.fps >= 58 && this.quality > 0 && this.px < this.maxPx && ++this.good > 25 && this.stage /* nie mitten im Lauf, das Umstellen kostet selbst ein Bild */ && this.tries < 3) { this.good = 0; this.setQuality(this.quality - 1) } else if (this.fps >= 56) this.warm = Math.min(this.warm, 1); this.count = 0; this.slow = 0 }
@@ -209,16 +224,23 @@ export class View {
     if (fury) this.fx.fury(g.mx, -g.dist, dt, g.rx, (g.rz + g.rb) / 2)
 
     // ── Gegner ──
+    const E = gegner, wo = g.level.place ?? 'damm'
     for (const e of g.enemies) {
-      const d = e.f - g.dist; if (d > 78) continue; if (e.up <= 0) { if (d < 34) G.hex(F.glow[0], e.x, .03, -e.f, 1.7, 1.3, 0, 0x5dff9a, 1, .2 + Math.sin(t * 5 + e.phase) * .08, 1); continue }
-      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : e.awake && (d < 6.5 || e.held > 0), a = F[n + (hit ? '-hit' : d > 17 && F[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14
+      const d = e.f - g.dist; if (d > 78) continue
+      if (e.kind === 'bes') { // auf einen Blick zu erkennen: Kreis am Boden, bei Trommler und Bannerträger so groß wie die Wirkung
+        const c = BESFARBE[wo], kreis = wo === 'damm' || wo === 'burg', p = .8 + Math.sin(t * (wo === 'damm' ? 11 : 4)) * .2, k = kreis ? CFG.bes.kreis * 2 : 3; if (e.up >= 0) { G.hex(F.glow[0], e.x, .03, -e.f, k * 1.15, k * (kreis ? 1 : .8), 0, c, 1, (kreis ? .3 : .55) * p, 1); if (kreis) G.hex(F.ring[0], e.x, .035, -e.f, k, k * .92, 0, c, 1, .4 * p, 1) }
+        if (e.up < 1 && !e.mal) { const a = e.up < 0 ? E['x-die'] : E['x-auf'], b = e.up < 0 ? Math.min(a.length - 1, Math.floor((e.up + CFG.bes.liegt) * 13)) : Math.min(a.length - 1, Math.floor(e.up * a.length)); G.put(sh, e.x + .1, .02, -e.f, 1.8, 1, 0, .05, .03, .1, .5); G.hex(F.glow[0], e.x, .03, -e.f, 3.4, 2.6, 0, c, 1, .25 + .5 * Math.max(0, 1 + e.up / CFG.bes.liegt), 1); S.put(a[b], e.x, 0, -e.f, BES); continue }
+      }
+      if (e.up <= 0) { if (d < 34) G.hex(F.glow[0], e.x, .03, -e.f, 1.7, 1.3, 0, 0x5dff9a, 1, .2 + Math.sin(t * 5 + e.phase) * .08, 1); continue }
+      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14
       G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(a[Math.floor((t * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, 0, z, s, s * (1 - e.flash * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * e.flash * .2, b, b, b, 1, 0, e.flash * (gu ? .16 : .8))
+      if (e.mut && e.kind !== 'bes') G.hex(F.glow[0], e.x, .032, z, 1.5, 1.1, 0, BESFARBE[wo], 1, .55, 1)
       if (br && !gu && e.hp < e.max) { const w = 1.7; S.hex(F.white[0], e.x, 3.1, z, w + .14, .3, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.1, z, w * e.hp / e.max, .17, 0, 0xff3b4e, 1, 1, 0, 2.01) }
     }
     for (const r of this.rags) if (r.on) {
       r.t += dt; if (r.t > 1.7 || r.z > -g.dist + 9) { r.on = false; continue }
       r.vy -= 23 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rot += r.vr * dt; if (r.y < .02 && r.vy < 0) { r.y = .02; r.vy *= -.28; r.vx *= .45; r.vz *= .45; r.vr = 0; r.rot *= .4 }
-      const a = F[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
+      const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind === 'x' ? BES : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
@@ -229,8 +251,8 @@ export class View {
     for (const a of g.arrows) {
       const rot = -Math.atan2(a.vx, a.sp), w = fury ? 3 : a.w, z = -a.f, e = Math.max(0, Math.min(1, a.left / 4.5)), al = Math.min(1, e * 3), ay = .06 + .74 * (1 - (1 - e) ** 2), ln = .62 + .38 * e // zum Ende der Reichweite sinkt der Pfeil zu Boden
       if (a.style === 1) { // Feuerball mit züngelndem Schweif
-        const gold = w === 1 || w === 3, K = F[gold ? 'kugelg' : 'kugelb'], c = gold ? 0xff8a2a : w === 2 ? 0x9a7aff : 0x3fa0ff, q = 1 + Math.sin(t * 23 + a.x * 9) * .07, v = w === 2 ? .8 : 1, dick = .74 + .3 * thin, h = .95 + Math.sin(t * 9 + a.x * 5) * .06
-        S.put(K[Math.floor(t * 26 + a.x * 31 + 999) % K.length], a.x, h, z, .98 * q * dick * (.45 + .55 * al), 1.12 * dick * (.45 + .55 * al), rot, 1.05, v, 1.05, (.7 + .3 * thin) * al, .1 + .35 * thin, 0, 0, 1.2); S.hex(F.glow[0], a.x, h, z, 1.7, 1.7, 0, c, 1, .34 * thin * thin * al, 1, 1.18); G.hex(F.glow[0], a.x, .03, z, 2.8, 2.6, 0, c, 1, .4 * thin * al, 1)
+        const gold = w === 1 || w === 3, K = F[gold ? 'kugelg' : 'kugelb'], c = gold ? 0xe8924a : w === 2 ? 0x9a86d8 : 0x4fa6cf, li = this.hu.licht.value, lr = .5 + .5 * li.r, lg = .5 + .5 * li.g, lb = .5 + .5 * li.b, q = 1 + Math.sin(t * 23 + a.x * 9) * .07, v = w === 2 ? .8 : 1, dick = .74 + .3 * thin, h = .95 + Math.sin(t * 9 + a.x * 5) * .06
+        S.put(K[Math.floor(t * 26 + a.x * 31 + 999) % K.length], a.x, h, z, .98 * q * dick * (.45 + .55 * al), 1.12 * dick * (.45 + .55 * al), rot, lr, v * lg, lb, (.66 + .28 * thin) * al, .04 + .16 * thin, 0, 0, 1.2); S.hex(F.glow[0], a.x, h, z, 1.9, 1.9, 0, c, 1, .2 * thin * thin * al, 1, 1.18); G.hex(F.glow[0], a.x, .03, z, 3, 2.8, 0, c, 1, .3 * thin * al, 1)
         if (Math.random() < dt * 5 * thin) this.fx.embers(a.x, .8, z + .9, 1, .12, c); continue
       }
       if (a.style === 2) { const c = [0xd8f4ff, 0xff9a3a, 0xa9c0ff, 0xffd24a][w]; S.hex(F.slash[0], a.x, .75, z, 1.15, .62, rot, c, 1.1, .9 * al, .6, 1.2); continue }
@@ -242,6 +264,7 @@ export class View {
     for (const q of this.steck) if (q.t < .9) { q.t += dt; S.put(ar, q.x, .05 + Math.sin(q.t * 60) * .02 * Math.max(0, 1 - q.t * 5), -q.f, .23, .6, q.r, .95, .88, .78, Math.min(1, (.9 - q.t) * 2.5), 0, 0, 0, .3) } // steckt kurz im Boden
 
     // ── Tore, Fässer, Belohnungen ──
+    this.schildN[0] = this.schildN[1] = 0; for (const a of this.schilder) for (const q of a) q.g.visible = false; this.eng = g.things.some(h => h.type === 'fork' && h.sp === 3)
     for (const h of g.things) { const d = h.f - g.dist; if (d < 72 && !(h.type === 'sign' && h.sp)) { if (h.type === 'gates') for (const p of h.panels) this.gate(p, -h.f, d); else if (h.type === 'barrel') this.barrel(h); else this.hazard(h, g) } }
     for (const p of g.pickups) this.pickup(p, g)
     this.lanterns(g); this.fx.update(dt, -g.dist + 9, S, G, g.x, -g.dist - .5)
@@ -250,8 +273,8 @@ export class View {
     for (const z of g.zones) {
       const k = Math.min(1, z.t / z.dur), bl = .55 + Math.max(0, Math.sin(z.t * (14 + k * 16))) * .45
       this.oben(z, k, bl)
-      if (z.kind === 'slam') { if (g.boss?.kind === 'fort') { const y = 26 * (1 - k); if (k > .45) this.R.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f + (1 - k) * -9, 1.05, 1.05, 0, 1, 1, 1, 1, 0, 0, 0, 2.4) } const R = CFG.boss.slam.radius * 2.06, L = 7.2; G.hex(F.disc[0], z.x, .03, -z.f, R, L, 0, 0xff1838, 1, .5 * bl); G.hex(F.disc[0], z.x, .035, -z.f, R * k, L * k, 0, 0xff3a1a, 1.2, .75); G.hex(F.rim[0], z.x, .04, -z.f, R * 1.09, L * 1.09, t * .0, 0xff4058, 1.3, 1, .6); G.hex(F.glow[0], z.x, .045, -z.f, R * 2, L * 1.7, 0, 0xff2a1a, 1, .35 * bl * k, 1) }
-      else if (z.kind === 'shot') { const R = z.r * 2.2, y = (1 - k) * 30; G.hex(F.disc[0], z.x, .03, -z.f, R, R, 0, 0xff1838, 1, .5 * bl); G.hex(F.disc[0], z.x, .035, -z.f, R * k, R * k, 0, 0xff3a1a, 1.2, .75); G.hex(F.rim[0], z.x, .04, -z.f, R * 1.1, R * 1.1, 0, 0xff4058, 1.3, 1, .6); G.put(F.soft[0], z.x, .045, -z.f, 1 + k * 2, .8 + k * 1.6, 0, .05, .02, .08, .7 * k); if (k > .25) { this.R.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f - (1 - k) * 22, .8, .8, 0, 1, 1, 1, 1, 0, 0, 0, 2.4); if (Math.random() < .5) this.fx.embers(z.x, y + 1, -z.f - (1 - k) * 22, 1, .4, 0xff8a3a) } }
+      if (z.kind === 'slam') { if (g.boss?.kind === 'fort') { const y = 26 * (1 - k); if (k > .45) this.R.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f + (1 - k) * -9, 1.05, 1.05, 0, 1, 1, 1, 1, 0, 0, 0, 2.4) } }
+      else if (z.kind === 'shot') { const y = (1 - k) * 30; if (k > .25) { this.R.put(F.rock[Math.floor(t * 14) % F.rock.length], z.x, y, -z.f - (1 - k) * 22, .8, .8, 0, 1, 1, 1, 1, 0, 0, 0, 2.4); if (Math.random() < .5) this.fx.embers(z.x, y + 1, -z.f - (1 - k) * 22, 1, .4, 0xff8a3a) } }
       else if (z.kind === 'hex') { const R = z.r * 2.25; G.hex(F.hex[0], z.x, .035, -z.f, R, R, t * 2.4, 0xb42cff, 1.2, .55 + .45 * bl); G.hex(F.disc[0], z.x, .03, -z.f, R * k, R * k, 0, 0xc040ff, 1.2, .7); G.hex(F.glow[0], z.x, .04, -z.f, R * 1.8, R * 1.8, 0, 0x9a20ff, 1, .6 * bl, 1); if (Math.random() < .5) this.fx.embers(z.x, .2, -z.f, 1, z.r * .8, 0xc46bff) }
       else { const w = z.x1 - z.x0; G.hex(F.white[0], (z.x0 + z.x1) / 2, .03, -z.f - 3, w, 16, 0, 0xff1838, 1, .3 * bl + .12); G.hex(F.white[0], (z.x0 + z.x1) / 2, .035, -z.f - 3 - 8 * (1 - k), w, 16 * k, 0, 0xff3a1a, 1.1, .42); for (let i = 0; i < 6; i++) G.hex(F.up[0], (z.x0 + z.x1) / 2, .04, -z.f + 3.5 - i * 2.6, 1.5, 1.5, Math.PI, 0xffd0c0, 1, .75 * bl); G.hex(F.glow[0], z.x < 0 ? z.x1 : z.x0, .05, -z.f - 3, 1.4, 18, 0, 0xff4a2a, 1.2, .8 * bl, 1) }
     }
@@ -261,7 +284,7 @@ export class View {
       for (const d of this.tropf) { d.t += dt; if (d.t > .3) { d.t = 0; d.x = rand(-7, 7); d.z = -g.dist + rand(-30, 6) } const k = d.t / .3; G.hex(F.ring[0], d.x, .02, d.z, .12 + k * .5, .1 + k * .4, 0, 0xcfe4f5, 1, .5 * (1 - k), .6) } } this.lastD = g.dist; G.end(); S.end(); this.O.end(); this.R.end()
     fogUniforms.vorn.value = this.stage ? 1e6 : g.dist; const base = -Math.floor(g.dist / P) * P; for (const s of this.scrollers) s.position.z = base
 
-    this.hu.zeit.value = t; this.himmel.position.set(this.camX * .7, 0, -g.dist - 88); this.castle.visible = this.stage || this.castleOn
+    this.hu.zeit.value = t; this.hu.lauf.value = this.stage ? 0 : 1 - this.intro /* im Lauf steckt die Ferne tiefer im Dunst als das Ende der Straße */; this.himmel.position.set(this.camX * .7, 0, -g.dist - 88); this.castle.visible = this.stage || this.castleOn
     // ── Kamera ──
     this.camX += (g.x * .28 - this.camX) * (1 - Math.exp(-6 * dt)); this.trauma = Math.max(0, this.trauma - realDt * 1.7); this.kick *= Math.exp(-7 * realDt); this.roll *= Math.exp(-6 * realDt)
     this.far += ((bossT && g.boss!.kind !== 'horde' ? 1 : 0) - this.far) * (1 - Math.exp(-2.2 * realDt)); this.chaseK += ((g.chase && !this.stage ? 1 : 0) - this.chaseK) * (1 - Math.exp(-2 * realDt)); const ch = this.chaseK, far = this.far, ma = this.stage ? 0 : this.masse, k = this.scaleCam * (1 + ch * .12 + ma * .17), q = this.trauma ** 2 * .5, w = t * 38, z = -Math.min(g.dist, g.phase === 'win' ? Math.max(g.level.bossAt + .5, g.level.tor ? gateF - 13 : 0, g.level.tor ? 0 : g.zielF + 7) : 1e9); this.cam.fov = 55 - this.kick * 4 + (this.stage ? 0 : g.flow * 3.5); this.cam.updateProjectionMatrix()
@@ -269,13 +292,7 @@ export class View {
   }
 
   /** Zielbogen als echter Körper: zwei Masten, Querbalken und Stoffbahnen, die im Wind wehen und sich heben, wenn die Armee darunter durchläuft */
-  private bauBogen() {
-    const P: number[] = [], C: number[] = [], W: number[] = [], sonne = new T.Vector3(-.45, .75, .5).normalize(), col = new T.Color(), nv = new T.Vector3()
-    const rein = (g: T.BufferGeometry, x: number, y: number, z: number, farbe: (x: number, y: number, z: number) => number, rot = 0, bahn = 0) => {
-      const q = g.index ? g.toNonIndexed() : g; if (rot) q.rotateZ(rot); const p = q.getAttribute('position'), n = q.getAttribute('normal')
-      for (let i = 0; i < p.count; i++) { nv.set(n.getX(i), n.getY(i), n.getZ(i)); const X = p.getX(i) + x, Y = p.getY(i) + y, Z = p.getZ(i) + z, l = Math.max(0, nv.dot(sonne)), h = .5 + .5 * nv.y; col.set(farbe(X, Y, Z)); const fuss = .62 + .38 * Math.min(1, Y / 1.6)
-        P.push(X, Y, Z); C.push(col.r * (.5 + .16 * h + .6 * l) * fuss, col.g * (.47 + .18 * h + .56 * l) * fuss, col.b * (.56 + .2 * h + .46 * l) * fuss); W.push(bahn ? Math.max(0, 5.35 - Y) : 0, bahn) } }
-    const holz = (x: number, y: number) => Math.sin(y * 7 + x * 3) > .55 ? 0x8a5630 : 0x9c6638, gold = () => 0xffc42e, dunkel = () => 0x6b4024
+  private bauBogen() { const k = this.koerper(), rein = k.rein, holz = k.holz, gold = () => 0xffc42e, dunkel = () => 0x6b4024
     for (const s of [-1, 1]) {
       rein(new T.CylinderGeometry(.21, .28, 5.9, 14, 8), s * 5.15, 2.95, 0, holz); rein(new T.CylinderGeometry(.42, .52, .5, 14), s * 5.15, .25, 0, () => 0x8d8a94); rein(new T.SphereGeometry(.34, 18, 12), s * 5.15, 6.1, 0, gold)
       for (const y of [.95, 4.75]) rein(new T.TorusGeometry(.27, .075, 8, 20).rotateX(Math.PI / 2), s * 5.15, y, 0, gold)
@@ -285,18 +302,55 @@ export class View {
     rein(new T.CylinderGeometry(.15, .15, 10.6, 12).rotateZ(Math.PI / 2), 0, 5.4, 0, holz)
     for (let i = 0; i < 12; i++) { const x = -4.49 + i * .816, l = 1.05 + .035 * (x * x) * .8, blau = i % 2 === 0, g = new T.PlaneGeometry(.8, l, 4, 10), p = g.getAttribute('position'); for (let k = 0; k < p.count; k++) if (p.getY(k) < -l / 2 + .02) p.setY(k, p.getY(k) - .3 * (1 - Math.abs(p.getX(k)) / .4)) // Zipfel
       rein(g, x, 5.36 - l / 2, .17, (_, y) => 5.36 - y > l - .04 ? (blau ? 0xffc42e : 0x22b8f0) : blau ? 0x38c4ff : 0xffe08a, 0, 1) }
+    this.bogen.add(k.fertig()); this.bogen.visible = false; this.scene.add(this.bogen)
+  }
+  /** Baukasten für echte Körper mit eingebackenem Licht, damit sie zu den gerenderten Figuren passen */
+  private koerper() {
+    const P: number[] = [], C: number[] = [], W: number[] = [], sonne = new T.Vector3(-.45, .75, .5).normalize(), col = new T.Color(), nv = new T.Vector3()
+    const rein = (g: T.BufferGeometry, x: number, y: number, z: number, farbe: (x: number, y: number, z: number) => number, rot = 0, bahn = 0) => {
+      const q = g.index ? g.toNonIndexed() : g; if (rot) q.rotateZ(rot); const p = q.getAttribute('position'), n = q.getAttribute('normal')
+      for (let i = 0; i < p.count; i++) { nv.set(n.getX(i), n.getY(i), n.getZ(i)); const X = p.getX(i) + x, Y = p.getY(i) + y, Z = p.getZ(i) + z, l = Math.max(0, nv.dot(sonne)), h = .5 + .5 * nv.y; col.set(farbe(X, Y, Z)); const fuss = .62 + .38 * Math.min(1, Y / 1.6)
+        P.push(X, Y, Z); C.push(col.r * (.5 + .16 * h + .6 * l) * fuss, col.g * (.47 + .18 * h + .56 * l) * fuss, col.b * (.56 + .2 * h + .46 * l) * fuss); W.push(bahn ? Math.max(0, 5.35 - Y) : 0, bahn) } }
+    const holz = (x: number, y: number) => Math.sin(y * 7 + x * 3) > .55 ? 0x8a5630 : 0x9c6638
+    const fertig = () => {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('weh', new T.Float32BufferAttribute(W, 2))
     const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: this.tuchU, side: T.DoubleSide, vertexShader: `attribute vec3 color; attribute vec2 weh; uniform float t, weg; uniform vec2 fr; varying vec3 c; varying float fg;
       void main(){ vec3 p = position; c = color; if (weh.y > 1.5) { float a = p.x < 0. ? p.x + 5.15 : p.x - 5.15; float w = sin(a * 3.4 - t * 6.) * .16 * a; p.z += w; p.y += w * .5 - a * .12; c *= 1. + .9 * cos(a * 3.4 - t * 6.) * .22 * min(1., a * 2.); }
         else if (weh.y > .5) { float d = weh.x, f = p.x * 1.7 + t * 2.3; float w = (sin(f) * .5 + sin(p.x * 3.9 - t * 3.1) * .28) * .3 * d; p.z += w - weg * d * .75; p.y += weg * d * (.62 + .1 * sin(f)); c *= .92 + .22 * cos(f) * min(1., d) + .08; }
         vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; fg = clamp((-mv.z - fr.x) / (fr.y - fr.x), 0., 1.); }`,
-      fragmentShader: 'uniform vec3 licht, fc; varying vec3 c; varying float fg; void main(){ gl_FragColor = vec4(mix(c * licht, fc, fg), 1.); }' })); m.frustumCulled = false; this.bogen.add(m); this.bogen.visible = false; this.scene.add(this.bogen)
+      fragmentShader: 'uniform vec3 licht, fc; varying vec3 c; varying float fg; void main(){ gl_FragColor = vec4(mix(c * licht, fc, fg), 1.); }' })); m.frustumCulled = false; return m }
+    return { rein, holz, fertig }
+  }
+  private schilder: { g: T.Group; tafel: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> }[][] = [[], []]; private tafeln = new Map<string, T.CanvasTexture>(); private schildN = [0, 0]; private eng = false
+  /** Wegweiser an Gabelungen: Pfosten, dicke Bretter, oben ein Totenkopf oder ein Banner. Die Tafel nennt Gefahr und Lohn */
+  private bauSchilder() {
+    for (const b of [0, 1]) for (let n = 0; n < 2; n++) {
+      const k = this.koerper(), rein = k.rein, rot = () => 0xc92f3c, blau = () => 0x1f9fd6, rand = b ? () => 0x5c1620 : () => 0x0f5f8a, gold = () => 0xffc42e
+      for (const x of [-.95, .95]) { rein(new T.CylinderGeometry(.13, .18, 2.5, 10, 4), x, 1.2, -.25, k.holz); rein(new T.CylinderGeometry(.26, .34, .3, 10), x, .15, -.25, () => 0x8d8a94); rein(new T.SphereGeometry(.17, 12, 8), x, 2.5, -.25, gold) }
+      const kipp = (g: T.BufferGeometry) => g.rotateX(-.42); rein(kipp(new T.BoxGeometry(2.75, 1.75, .26)), 0, 1.75, 0, rand); rein(kipp(new T.BoxGeometry(2.5, 1.5, .34)), 0, 1.75, 0, b ? rot : blau); for (const x of [-1.27, 1.27]) for (const y of [-.77, .77]) rein(kipp(new T.SphereGeometry(.09, 8, 6).translate(x, y, .14)), 0, 1.75, 0, gold)
+      if (b) { const bein = () => 0xf4ead2, loch = () => 0x2a1020; rein(new T.SphereGeometry(.44, 18, 14).scale(1, .92, .95), 0, 3.02, -.2, bein); rein(new T.BoxGeometry(.46, .24, .4), 0, 2.66, -.08, bein); for (const x of [-.17, .17]) rein(new T.SphereGeometry(.125, 10, 8), x, 3.02, .17, loch); rein(new T.SphereGeometry(.05, 8, 6), 0, 2.85, .22, loch); for (const x of [-1, 1]) rein(new T.ConeGeometry(.12, .5, 8).rotateZ(-x * .9), x * .52, 3.3, -.22, () => 0xd9c9a4) }
+      else { rein(new T.CylinderGeometry(.05, .05, 1.1, 8), 0, 3, -.25, k.holz); rein(new T.PlaneGeometry(.95, .5, 8, 3), .48, 3.3, -.25, () => 0x38c4ff) }
+      const g = new T.Group(), tafel = new T.Mesh(new T.PlaneGeometry(2.4, 1.4), new T.MeshBasicMaterial({ transparent: true, fog: true, depthWrite: false })); tafel.rotation.x = -.42; tafel.position.set(0, 1.75 + .18 * Math.sin(.42), .18 * Math.cos(.42)); g.add(k.fertig(), tafel); g.visible = false; this.scene.add(g); this.schilder[b].push({ g, tafel }) }
+  }
+  /** Beschriftung vorab malen, damit im Lauf nichts stockt */
+  private tafel(key: string) {
+    let x = this.tafeln.get(key); if (x) return x; const [, text, art] = key.split('|'), e = document.createElement('canvas'); e.width = 384; e.height = 224; const c = e.getContext('2d')!, mitte = art ? 252 : 192; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'
+    c.font = `${text.length > 3 ? 84 : 138}px Logo, sans-serif`; c.strokeStyle = '#2a1020'; c.lineWidth = 14; c.strokeText(text, mitte, 118); c.fillStyle = art && !key.startsWith('0') ? '#ffd84a' : '#fff'; c.fillText(text, mitte, 118)
+    if (art) { c.translate(text.length > 3 ? 68 : 84, 112); c.fillStyle = '#fff3d8'; c.strokeStyle = '#2a1020'; c.lineWidth = 9; const W = Math.PI * 2, voll = () => { c.stroke(); c.fill() }; c.beginPath()
+      if (art === 'saege') { for (let i = 0; i < 24; i++) { const a = i / 24 * W, q = i % 2 ? 44 : 64; c.lineTo(Math.cos(a) * q, Math.sin(a) * q) } c.closePath(); voll(); c.fillStyle = '#2a1020'; c.beginPath(); c.arc(0, 0, 14, 0, W); c.fill() }
+      else if (art === 'feuer') { c.moveTo(0, -70); c.bezierCurveTo(14, -34, 54, -14, 46, 26); c.bezierCurveTo(40, 62, -40, 62, -46, 26); c.bezierCurveTo(-50, -2, -26, -10, -22, -34); c.bezierCurveTo(-8, -26, 2, -44, 0, -70); c.fillStyle = '#ffb02e'; voll(); c.fillStyle = '#fff3d8'; c.beginPath(); c.ellipse(2, 30, 18, 22, 0, 0, W); c.fill() }
+      else if (art === 'fels') { for (const [px, py] of [[-52, 22], [-40, -30], [2, -56], [44, -34], [58, 14], [28, 50], [-26, 52]]) c.lineTo(px, py); c.closePath(); c.fillStyle = '#cfc8d8'; voll(); c.beginPath(); c.moveTo(-40, -30); c.lineTo(4, -8); c.lineTo(44, -34); c.moveTo(4, -8); c.lineTo(0, 50); c.lineWidth = 6; c.stroke() }
+      else if (art === 'grab') { c.moveTo(-40, 56); c.lineTo(-40, -14); c.arc(0, -14, 40, Math.PI, 0); c.lineTo(40, 56); c.closePath(); c.fillStyle = '#cfd4d8'; voll(); c.fillStyle = '#2a1020'; c.fillRect(-6, -34, 12, 56); c.fillRect(-22, -18, 44, 12) }
+      else if (art === 'holz') { c.lineWidth = 8; c.fillStyle = '#d99a55'; for (const y of [-44, -8, 28]) { c.beginPath(); c.rect(-54, y, 108, 26); voll() } }
+      else { const n = art === 'horde' ? [[-30, 20, .62], [30, 20, .62], [0, -16, .7]] : [[0, 0, 1.15]]; for (const [px, py, q] of n) { c.save(); c.translate(px, py); c.scale(q, q); c.fillStyle = '#e8404a'; c.beginPath(); c.moveTo(-44, -8); c.lineTo(-58, -54); c.lineTo(-22, -34); c.lineTo(22, -34); c.lineTo(58, -54); c.lineTo(44, -8); c.arc(0, 6, 44, 0, Math.PI); c.closePath(); voll(); c.fillStyle = '#fff'; for (const o of [-17, 17]) { c.beginPath(); c.arc(o, 4, 11, 0, W); c.fill() } c.restore() } } }
+    x = new T.CanvasTexture(e); x.colorSpace = this.r.outputColorSpace; x.anisotropy = 4; this.tafeln.set(key, x); this.r.initTexture(x); return x
   }
   /** Was die Armee trifft, liegt auch über ihr: Schatten bei allem, was von oben kommt, sonst eine dünne Kante */
   private oben(z: Zone, k: number, bl: number) {
-    const O = this.O, F = frames, y = 1.05, f = -z.f
-    if (z.kind === 'slam' || z.kind === 'shot') { const R = z.kind === 'slam' ? CFG.boss.slam.radius * 2.06 : z.r * 2.2, L = z.kind === 'slam' ? 7.2 : R, w = 1.75 - .7 * k, a = k * k
-      O.put(F.soft[0], z.x, y, f, R * w * 1.25, L * w * 1.25, 0, .02, .03, .08, .35 + .45 * k); O.put(F.disc[0], z.x, y + .01, f, R * (1.25 - .25 * k), L * (1.25 - .25 * k), 0, .02, .03, .08, .62 * a); O.hex(F.rim[0], z.x, y + .02, f, R * 1.09, L * 1.09, 0, 0xff4058, 1.2, .55 + .4 * k, .3)
+    const O = this.O, F = frames, y = 1.05, f = -z.f, t0 = z.t
+    if (z.kind === 'slam' || z.kind === 'shot') { const R = z.kind === 'slam' ? CFG.boss.slam.radius * 2.06 : z.r * 2.2, L = z.kind === 'slam' ? 7.2 : R, w = .16 + .84 * k ** .75, d = t0 * (z.kind === 'shot' ? .9 : 0)
+      const q = this.hu.licht.value, nacht = Math.max(0, Math.min(1, (.75 - (q.r + q.g + q.b) / 3) * 4)); if (nacht > 0) O.put(F.fels[0], z.x, .3, f, R * w + .16, L * w + .16, d, 1, .62, .5, .62 * nacht * (.35 + .65 * k)) // auf dunklem Boden zusätzlich eine hauchdünne helle Kante
+      O.put(F.soft[0], z.x, .3, f, R * w * (1.9 - .7 * k), L * w * (1.9 - .7 * k), 0, .035, .02, .06, .75 * (1 - k * .7)); O.put(F.fels[0], z.x, .3, f, R * w, L * w, d, .035, .02, .06, .04 + .64 * k ** .8 + .4 * nacht * (1 - k)) // ein einziger Schatten über Boden und Armee: beginnt klein und weich, wird größer und schärfer und ist beim Aufprall genau so groß wie der Einschlag
     } else if (z.kind === 'hex') O.hex(F.rim[0], z.x, y, f, z.r * 2.3, z.r * 2.3, 0, 0xb85cff, 1.2, .5 + .4 * bl, .5)
     else { const w = z.x1 - z.x0, c = (z.x0 + z.x1) / 2; O.hex(F.white[0], c, y, f - 3, w, 16, 0, 0xff1838, 1, .1 + .12 * bl); for (const x of [z.x0, z.x1]) O.hex(F.white[0], x, y + .01, f - 3, .09, 16, 0, 0xff5a6a, 1.2, .8) }
   }
@@ -365,7 +419,7 @@ export class View {
     } else if (h.type === 'fork') {
       for (const x of h.sp === 3 ? [-1.75, 1.75] : [0]) { for (let q = 1; q < h.amp; q += 3) { const dd = d + q; if (dd > -9 && dd < 60) G.put(F.soft[0], x + .25, .02, z - q, 1.4, 4, 0, .05, .02, .08, .5) } S.put(F.post[0], x, 0, z + .3, .8, .8, 0, 1.05, 1.05, 1.05, 1, 0, 0, 0, 1.05); S.hex(F.glow[0], x, 2.1, z + .3, 2, 2, 0, 0xffa63a, 1, .5 * this.lamp, 1, 1.1) }
     } else if (h.type === 'sign') {
-      G.hex(F.glow[0], h.x, .03, z + 1, 6, 6, 0, h.bomb ? 0xff3040 : 0x40c0ff, 1, .5, 1); G.put(F.soft[0], h.x + .2, .02, z, 1.6, 1, 0, .05, .02, .08, .6); S.put(F[h.bomb ? 'gefahr' : 'sicher'][0], h.x, 0, z, 1.35, 1.35, 0, 1.1, 1.1, 1.1, 1, 0, 0, 0, 1.1)
+      G.hex(F.glow[0], h.x, .03, z + 1, 6, 6, 0, h.bomb ? 0xff3040 : 0x40c0ff, 1, .5, 1); G.put(F.soft[0], h.x + .2, .02, z, 1.6, 1, 0, .05, .02, .08, .6); const b = h.bomb ? 1 : 0, q = this.schilder[b][this.schildN[b]++]; if (q) { const n = h.x === 0 || this.eng ? 1.02 : 1.36, e = Math.min(1, Math.max(0, (62 - d) / 8)); q.g.visible = true; q.g.position.set(h.x, 0, z); q.g.rotation.y = -h.x * .05; q.g.scale.setScalar(n * (.6 + .4 * e)); q.tafel.material.map = this.tafel(h.look) }
     } else if (h.type === 'saw') {
       const w = h.amp * 2 + 1.2, cx = Math.max(-4.3, Math.min(4.3, h.cx)); G.hex(F.white[0], cx, .02, z, Math.min(w, 9.6), .34, 0, 0x120c18, 1, .85); G.hex(F.white[0], cx, .022, z, Math.min(w, 9.6) - .2, .1, 0, 0x55506a, 1, .9)
       G.hex(F.glow[0], h.x, .025, z, 5, 5, 0, 0xff3a1a, 1, .5, 1); G.put(F.soft[0], h.x + .25, .024, z - .1, 3.6, 3, 0, .05, .02, .08, .6); S.put(F.saw[0], h.x, .55, z, .98, .98, -t * 17, 1.1, 1.05, 1.05, 1, 0, 0, 0, .2); if (Math.random() < .5 && d < 40) this.fx.sparks(h.x + rand(-1, 1), .3, z + .6, 1, 6, 0xffc65a, .8)

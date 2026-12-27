@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 export type TroopId = 'bow' | 'sword' | 'knight' | 'mage'
-export type EnemyKind = 'grunt' | 'brute' | 'shield' | 'runner' | 'shaman' | 'guard' | 'spear'
+export type EnemyKind = 'grunt' | 'brute' | 'shield' | 'runner' | 'shaman' | 'guard' | 'spear' | 'bes' // bes = der besondere Gegner des Ortes
 export type Reward = { troops: number } | { weapon: number } | { ally: 1 }
 export type PanelDef =
   | { op: 'add'; n: number; hits?: number; max?: number } // hits = Schaden pro +1, max = Obergrenze
@@ -14,7 +14,7 @@ export type LevelEvent = { e?: number } & ( // e = geplante Armeegröße an dies
   | { at: number; type: 'gates'; panels: { def: PanelDef; x0: number; x1: number }[]; slide?: number } // slide = Meter, die das Tor hin und her fährt
   | { at: number; type: 'barrel'; x: number; hp: number; reward: Reward }
   | { at: number; type: 'bomb'; x: number; hp: number; roll?: number } // explodiert und reißt Gegner und andere Fässer mit
-  | { at: number; type: 'pack'; e?: number; kind: EnemyKind; n: number; x?: number; width?: number; rise?: boolean } // rise = steigt erst kurz vor der Armee aus dem Boden
+  | { at: number; type: 'pack'; e?: number; kind: EnemyKind; n: number; x?: number; width?: number; rise?: boolean; hp?: number } // rise = steigt erst kurz vor der Armee aus dem Boden
   | { at: number; type: 'banners'; x: number; n: number; count: number; gap: number } // Sammelspur
   | { at: number; type: 'saw'; x: number; amp: number; speed: number; ph: number }     // Sägeblatt fährt quer
   | { at: number; type: 'rock'; x: number; roll: number }                             // Felsbrocken rollt entgegen
@@ -22,7 +22,7 @@ export type LevelEvent = { e?: number } & ( // e = geplante Armeegröße an dies
   | { at: number; type: 'log'; x: number; w: number; roll: number }                   // Baumstamm rollt entgegen, w = Breite
   | { at: number; type: 'pit'; x: number; w: number; len: number }                    // Loch im Boden: offenes Grab oder Abgrund neben einem Steg
   | { at: number; type: 'fork'; len: number; ways?: 3 }                                         // Weg teilt sich, danach gibt es kein Zurück
-  | { at: number; type: 'sign'; x: number; danger: boolean }                          // Wegweiser
+  | { at: number; type: 'sign'; x: number; danger: boolean; text?: string; art?: string }                          // Wegweiser
   | { at: number; type: 'guard'; hp: number; name: string; troops: number }           // Wächter: hält die Armee auf, bis er fällt
   | { at: number; type: 'chase'; len: number; speed: number }                         // Verfolger von hinten
   | { at: number; type: 'hold'; e?: number; dur: number; prize: { x: number; hp: number; half: number; reward: Reward; look: 'eis' | 'truhe' }; waves: HoldWave[] } // Armee hält an, drei Bahnen: abwehren oder am Brocken arbeiten
@@ -57,9 +57,9 @@ export const MOODS: Record<MoodId, Mood> = {
 export interface Troop { name: string; one: string; melee: boolean; text: string; rate: number; dmg: number; hp: number; sweep: number; arc: number; guard: number; splash: number; unlock: number; perks: [string, string] }
 export const TROOPS: Record<TroopId, Troop> = {
   bow:    { name: 'Schützen', one: 'Schütze', melee: false, text: 'Große Reichweite, stark gegen Fässer, Tore und Bosse.', rate: 1.35, dmg: 1.04, hp: 1, sweep: 1, arc: 0, guard: 0, splash: 0, unlock: 0, perks: ['Pfeile durchschlagen einen Gegner', 'Jeder vierte Schuss ist ein Doppelschuss'] },
-  sword:  { name: 'Schwertkämpfer', one: 'Schwertkämpfer', melee: true, text: 'Stürmen vor und mähen Horden nieder. Schilde halten sie nicht auf.', rate: 1.9, dmg: 2.1, hp: 6.5, sweep: 3, arc: 1.25, guard: .35, splash: 0, unlock: 0, perks: ['Hiebe treffen zwei Gegner mehr', 'Kampfrausch: 30 % schnellere Hiebe'] },
-  knight: { name: 'Ritter', one: 'Ritter', melee: true, text: 'Schildwall: Die ganze Armee verliert weniger Leute.', rate: 1.15, dmg: 2.1, hp: 10, sweep: 2, arc: 1.2, guard: .6, splash: 0, unlock: 5, perks: ['Schildwall schützt auch vor Fallen', 'Rammstoß schleudert Gegner zurück'] },
-  mage:   { name: 'Magier', one: 'Magier', melee: false, text: 'Langsame Lichtkugeln, die ganze Gruppen treffen.', rate: .675, dmg: 1.12, hp: 1, sweep: 1, arc: 0, guard: 0, splash: 1.25, unlock: 12, perks: ['Größere Explosionen', 'Einschläge halten Gegner kurz fest'] },
+  sword:  { name: 'Schwertkämpfer', one: 'Schwertkämpfer', melee: true, text: 'Stürmen weit vor und mähen Horden nieder. Schilde halten sie nicht auf.', rate: 1.9, dmg: 2.1, hp: 7.2, sweep: 3, arc: 1.25, guard: .35, splash: 0, unlock: 0, perks: ['Hiebe treffen zwei Gegner mehr', 'Kampfrausch: 30 % schnellere Hiebe'] },
+  knight: { name: 'Ritter', one: 'Ritter', melee: true, text: 'Gehen als Schildwall vor der Armee her und stoßen zurück, was dagegenrennt.', rate: 1.35, dmg: 2.4, hp: 13.5, sweep: 3, arc: 1.4, guard: .6, splash: 0, unlock: 15, perks: ['Schildwall schützt auch vor Fallen', 'Rammstoß schleudert Gegner doppelt so weit'] },
+  mage:   { name: 'Magier', one: 'Magier', melee: false, text: 'Langsame Lichtkugeln, die ganze Gruppen treffen.', rate: .675, dmg: 1.12, hp: 1, sweep: 1, arc: 0, guard: 0, splash: 1.25, unlock: 27, perks: ['Größere Explosionen', 'Einschläge halten Gegner kurz fest'] },
 }
 export const TROOP_IDS = Object.keys(TROOPS) as TroopId[]
 export const META = {
@@ -108,7 +108,7 @@ export const CFG = {
     ranks: [12, 40],     // ab so vielen Figuren schießen 2 bzw. 3 Reihen abwechselnd (dichter Pfeilregen)
   },
   // Nahkämpfer stürmen auf Gegner los, die näher als "reach" sind. Gegen Fässer und Tore werfen sie Klingenwellen.
-  melee: { reach: 11, leash: 14, speed: 12, bladeRange: 14, bladeDmg: 1.15, bossDmg: .62, regen: .2, hold: .15, wear: .4 },
+  melee: { wall: 2.6, reach: 11, leash: 14, speed: 12, bladeRange: 14, bladeDmg: 1.15, bossDmg: .62, regen: .2, hold: .15, wear: .4 },
   weapons: [
     { name: 'Stahl', dmg: 1, pierce: 0 },
     { name: 'Feuerwaffen', dmg: 1.6, pierce: 0 },
@@ -121,11 +121,14 @@ export const CFG = {
     runner: { hp: 1.4, speed: 7, dmg: 1, radius: 0.42, wake: 30 },  // schnell, rennt gezielt auf dich zu
     guard: { hp: 100, speed: 1.7, dmg: 0, radius: 1.5, wake: 24 },  // Wächter auf halber Strecke, Leben kommt aus dem Level
     spear: { hp: 5, speed: 2.7, dmg: 1.4, radius: 0.46, wake: 34 }, // Speerträger: Nahkämpfer laufen ihm in die Spitze, Pfeile treffen ihn voll
+    bes: { hp: 20, speed: 2.3, dmg: 2, radius: .7, wake: 38 },
     shaman: { hp: 16, speed: 0.4, dmg: 3, radius: 0.5, wake: 30 },  // zaubert Fluchkreise auf den Boden
   },
   // Schwung: ohne Verluste wird die Armee schneller und rammt in die nächste Horde
   flow: { rise: 4.2, speed: .26, ram: .5, reach: 3.6, dmg: .3 },
-  hold: { lane: 3.5, breach: 1.3 }, ally: { every: 1.15, radius: 3.2, dmg: .8, speed: 9.5, rise: 1.5 }, crowd: { up: .6, max: 2 }, siege: { warn: 1.35, radius: 1.75, share: .42 },
+  hold: { lane: 3.5, breach: 1.3 }, ally: { every: 1.15, radius: 3.2, dmg: .8, speed: 9.5, rise: 1.5 }, crowd: { up: .75, max: 3.2, down: .85, min: .35 }, siege: { warn: 1.35, radius: 1.75, share: .42 },
+  // Besondere Gegner: Trommler treibt an, Stammträger wirft, Wiedergänger steht wieder auf, Sprengmeister platzt, Kugelschwinger schlägt, Bannerträger schützt
+  bes: { kreis: 5.5, takt: 1.5, schutz: .4, wurf: 24, wurfW: 3.4, wurfSp: 6.5, liegt: 1.5, nochmal: .55, knall: 3.4, knallTeil: .22, kugelAb: 15, kugelAlle: 3.4, kugelWarn: 1.25, kugelR: 1.7, kugelTeil: .3 },
   shieldBlock: 0.8, hex: { every: 2.9, warn: 1.1, radius: 1.5, share: 0.3, range: 27 },
   // Hindernisse: share = höchster Anteil der Armee, den eines kosten kann
   saw: { radius: 1.35, share: 0.24 }, rock: { radius: 1.15, share: 0.28, wake: 34 }, fire: { share: 0.2, len: 1.5, duty: 0.5 }, fence: { share: 0.3, perHp: 0.25 },

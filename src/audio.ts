@@ -128,6 +128,12 @@ export class Sound {
       case 'wave': this.duck(.6, .3); this.s('horde', { v: .55, rate: r(.08), big: true }); if (Math.random() < .6) this.herbert('feind', 14, .8); break
       case 'chase': this.duck(.5, .5); this.s('horde', { v: .6, rate: .96, big: true }); this.s('hex', { v: .3, at: .25, big: true }); break
       case 'chaseBite': if (this.gate(k, .45)) { this.s('hex', { v: .28, rate: 1.1 * r(.1), big: true }); this.s('quiek', { v: .25, rate: r(.3) }) } break
+      // Besondere Gegner
+      case 'besIn': if (this.gate(k, 1)) this.s('troll', { v: .3, rate: 1.35 * r(.1), pan, big: true }); break
+      case 'kugel': this.s('clang', { v: .3, rate: .7 * r(.08), pan, big: true }); this.s('brocken', { v: .3, rate: r(.1), pan, big: true }); if (!n) this.s('miss', { v: .3, at: .05, pan }); break
+      case 'wurf': this.s('wood', { v: .5, rate: .7, pan, big: true }); this.s('boom', { v: .3, rate: 1.1, at: .05, pan, big: true }); break
+      case 'wieder': if (n) { this.s('erupt', { v: .35, rate: 1.1 * r(.1), pan, big: true }); this.s('kichern', { v: .3, rate: .75, at: .1, pan, big: true }) } else this.s('kill', { v: .35, rate: .85, pan, big: true }); break
+      case 'besTot': this.s('kill', { v: .4, rate: .8, pan, big: true }); this.s('land', { v: .22, pan, big: true }); break
       case 'guardIn': this.duck(.5, .5); this.s('troll', { v: .65, big: true }); this.s('slam', { v: .4, at: .1, big: true }); this.herbert('boss', 6, 1); break
       case 'guardHit': this.duck(.5, .3); this.s('slam', { v: .6, big: true }); this.s('boing', { v: .35, at: .04, big: true }); break
       case 'guardDead': this.duck(.5, .4); this.s('troll', { v: .5, rate: 1.15, big: true }); this.s('boom', { v: .6, big: true }); this.ruf('jubel', .45, 1, .35); break
@@ -142,7 +148,7 @@ export class Sound {
       case 'slam': case 'lane': case 'half': this.duck(.6, .25); this.s('brocken', { v: .38, rate: .92, big: true }); this.s('slam', { v: .28, big: true }); if (k === 'half') this.s('erupt', { v: .45, at: .03, big: true }); if (!n) this.s('miss', { v: .4, at: .12, big: true }); break
       case 'bossDead': this.duck(.4, .9); this.s('troll', { v: .6, rate: 1.1, big: true }); for (let i = 0; i < 4; i++) this.s('boom', { v: .4, rate: 1 + i * .06, at: .1 + i * .2, big: true }); this.s('crack', { v: .5, at: .7, big: true }); this.ruf('jubel', .65, 0, 1); break
       // ── Oberfläche, Anfang und Ende ──
-      case 'warn': if (n === 2) { if (this.gate('fall', .3)) this.s('fall', { v: .3, rate: r(.12), pan, big: true }) } else if (n === 1) this.s('hex', { v: .2, rate: 1.15, pan, big: true }); else this.s('warn', { v: .42, rate: r(.08), big: true }); break // Brocken in der Luft, Hexer, Boss holt aus
+      case 'warn': if (n === 2) { if (this.gate('fall', .3)) { this.duck(.75, .5); this.s('fall', { v: .4, rate: .9 * r(.05), pan, big: true }) } } else if (n === 1) this.s('hex', { v: .2, rate: 1.15, pan, big: true }); else this.s('warn', { v: .42, rate: r(.08), big: true }); break // Brocken in der Luft, Hexer, Boss holt aus
       case 'gateBad': this.duck(.6, .2); this.s('gateBad', { v: .6, big: true }); break
       case 'sternWeg': this.s('kichern', { v: .4, big: true }); break // ein Gegner kichert, wenn ein Stern weg ist
       case 'ui': this.s('wood', { v: .28, rate: 1.5, big: true }); break

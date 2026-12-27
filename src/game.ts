@@ -3,14 +3,14 @@ import { CFG, META, TROOPS, newMeta, type EnemyKind, type EndDef, type HoldWave,
 
 export interface Unit { kind: TroopId; x: number; f: number; sx: number; sf: number; hp: number; cd: number; turn: number; phase: number; pop: number; flash: number; recoil: number; since: number; tgt: Enemy | null; tid: number; seek: number; wear: number; atk: number; swing: number; out: boolean }
 export interface Pickup { x: number; f: number; reward: Reward; t: number }
-export interface Enemy { id: number; kind: EnemyKind; x: number; f: number; hp: number; max: number; awake: boolean; flash: number; push: number; phase: number; held: number; claims: number; cast: number; up: number; name: string; next: Enemy | null }
+export interface Enemy { id: number; kind: EnemyKind; x: number; f: number; hp: number; max: number; awake: boolean; flash: number; push: number; phase: number; held: number; claims: number; cast: number; up: number; mut: boolean; mal: number; name: string; next: Enemy | null }
 export interface Arrow { style: 0 | 1 | 2; x: number; f: number; vx: number; sp: number; dmg: number; pierce: number; splash: number; left: number; w: number; last: Enemy | null } // style: Pfeil, Lichtkugel, Klingenwelle
 export interface Panel { def: PanelDef; x0: number; x1: number; value: number; acc: number; bump: number }
 export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
 export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
-export type EvName = 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
-export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart'
+export type EvName = 'kugel' | 'wieder' | 'wurf' | 'besIn' | 'besTot' | 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
+export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart' | 'kugel'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
 
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v
@@ -131,29 +131,30 @@ export class Game {
   private slots() {
     this.slotT = .4; const n = this.units.length, P: { x: number; f: number }[] = []
     for (let i = 0; i < n; i++) { const r = Math.sqrt((i + 1.4) / (n + 1.6)), a = i * 2.39996; P.push({ x: Math.cos(a) * r, f: Math.sin(a) * r }) }
-    P.sort((a, b) => b.f - a.f); const o = this.order; o.length = 0; o.push(...this.units); const key = (u: Unit) => (TROOPS[u.kind].melee ? 100 : 0) + u.sf; o.sort((a, b) => key(b) - key(a))
+    P.sort((a, b) => b.f - a.f); const o = this.order; o.length = 0; o.push(...this.units); const key = (u: Unit) => (u.kind === 'knight' ? 200 : TROOPS[u.kind].melee ? 100 : 0) + u.sf; o.sort((a, b) => key(b) - key(a))
     const band = Math.max(3, Math.round(Math.sqrt(n)))
     for (let i = 0; i < n; i += band) { const p = P.slice(i, i + band).sort((a, b) => a.x - b.x), q = o.slice(i, i + band).sort((a, b) => a.x - b.x); q.forEach((u, k) => { u.sx = p[k].x; u.sf = p[k].f }) }
   }
 
   private spawnEnemy(kind: EnemyKind, x: number, f: number, awake = false) {
     const e = this.enemyPool.pop() ?? {} as Enemy, c = CFG.enemies[kind]
-    e.id = ++this.eid; e.kind = kind; e.x = clamp(x, -4.8, 4.8); e.f = f; e.hp = e.max = c.hp * this.level.power; e.awake = awake; e.flash = e.push = e.held = e.claims = 0; e.cast = .8 + this.rnd(); e.phase = this.rnd() * 6.28; e.next = null; e.up = 1; e.name = ''
+    e.id = ++this.eid; e.kind = kind; e.x = clamp(x, -4.8, 4.8); e.f = f; e.hp = e.max = c.hp * this.level.power; e.awake = awake; e.flash = e.push = e.held = e.claims = 0; e.cast = .8 + this.rnd(); e.phase = this.rnd() * 6.28; e.next = null; e.up = 1; e.name = ''; e.mut = false; e.mal = 1
     this.enemies.push(e); return e
   }
-  /** Wer mit mehr Leuten kommt als gedacht, trifft auf größere Horden */
-  private mehr(n: number, e = 0, kind: EnemyKind = 'grunt') { const k = (e ? clamp((this.count / e) ** CFG.crowd.up, 1, CFG.crowd.max) : 1) * (this.level.horde ?? 1); return n < 2 && kind !== 'grunt' ? n : Math.min(Math.max(n, 340), Math.round(n * k)) }
-  private pack(kind: EnemyKind, n: number, x: number, width: number, at: number, awake = false, rise = false) {
-    const gap = { guard: 3, brute: 2.2, shaman: 3, shield: 1.05, spear: .95, runner: .95, grunt: .82 }[kind], cols = Math.max(1, Math.floor(width / gap)), dense = n > 60 || kind === 'shield' ? 1 : 1.9
+  /** Horden richten sich nach dem Heer: wer mit mehr Leuten kommt als gedacht, trifft auf größere, wer Leute verloren hat, auf etwas kleinere. So bleibt ein Lauf bis zum Schluss offen */
+  private mehr(n: number, e = 0, kind: EnemyKind = 'grunt') { const k = (e ? clamp((this.count / e) ** (this.count < e ? CFG.crowd.down : CFG.crowd.up), CFG.crowd.min, CFG.crowd.max) : 1) * (this.level.horde ?? 1); return n < 2 && kind !== 'grunt' ? n : Math.min(Math.max(n, 340), Math.max(1, Math.round(n * k))) }
+  private pack(kind: EnemyKind, n: number, x: number, width: number, at: number, awake = false, rise = false, hp = 0) {
+    const gap = { guard: 3, brute: 2.2, shaman: 3, shield: 1.05, spear: .95, runner: .95, grunt: .82, bes: 3 }[kind], cols = Math.max(1, Math.floor(width / gap)), dense = n > 60 || kind === 'shield' ? 1 : 1.9
     for (let i = 0; i < n; i++) {
       const run = awake || rise || kind === 'shaman' || kind === 'guard' ? 0 : CFG.enemies[kind].speed * Math.max(0, at - this.dist - CFG.enemies[kind].wake) / CFG.run.speed, c = i % cols, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols)
       this.spawnEnemy(kind, x + (inRow === 1 ? 0 : (c / (inRow - 1) - .5) * width) + (this.rnd() - .5) * (kind === 'shield' ? .1 : .5), at + run + r * gap * dense + (this.rnd() - .5) * (kind === 'shield' ? .2 : .6), awake || run > 0).up = rise ? 0 : 1
+      if (hp) { const e = this.enemies[this.enemies.length - 1]; e.hp = e.max = hp * this.level.power }
     }
   }
   /** Im letzten Moment ausgewichen: Kampfrausch und Nachzügler. Mehrere hintereinander zählen immer mehr, ein Treffer beendet die Serie */
   serie = 0
   private perfekt() {
-    this.perfects++; this.serie++; const n = 1 + Math.round(this.count * .04 * Math.min(4, this.serie)); this.fury = CFG.perfect.fury * (1 + .5 * this.rune('rausch')); this.emit('perfect', this.x, this.dist, this.serie); this.gain(n)
+    this.perfects++; this.serie++; const n = 1 + Math.round(Math.min(this.count, 250) * .04 * Math.min(4, this.serie)); this.fury = CFG.perfect.fury * (1 + .5 * this.rune('rausch')); this.emit('perfect', this.x, this.dist, this.serie); this.gain(n)
   }
   /** Falle merkt sich, wann die Armee zuletzt in ihrer Bahn stand, und wertet beim Vorbeilaufen aus */
   private knapp(t: Thing, r: number, len = 0) {
@@ -183,14 +184,14 @@ export class Game {
         case 'rock': { const t = this.thing('rock', e.at + 10, e.x); t.amp = e.roll; break }
         case 'fire': { const t = this.thing('fire', e.at, e.x); t.w = e.w; t.sp = e.per; t.ph = e.ph; break }
         case 'fence': { const t = this.thing('fence', e.at, e.x); t.w = e.w; t.hp = t.max = this.soft(e.hp); break }
-        case 'pack': this.pack(e.kind, this.mehr(e.n, e.e, e.kind), e.x ?? 0, e.width ?? 2, e.at, false, e.rise); break
+        case 'pack': this.pack(e.kind, this.mehr(e.n, e.e, e.kind), e.x ?? 0, e.width ?? 2, e.at, false, e.rise, e.hp); break
         case 'log': { const t = this.thing('log', e.at + 11, e.x); t.w = e.w; t.amp = e.roll; break }
         case 'pit': { const t = this.thing('pit', e.at, e.x); t.w = e.w; t.amp = e.len; break }
         case 'fork': { const t = this.thing('fork', e.at); t.amp = e.len; t.sp = e.ways ?? 2; break }
         case 'cage': { const t = this.thing('barrel', e.at, e.x); t.hp = t.max = this.soft(e.hp); t.reward = { troops: this.lohn(e.troops, e.e) }; t.look = 'kaefig'; break }
         case 'wall': { const t = this.thing('wall', e.at); t.w = 10.4; t.hp = t.max = this.soft(e.hp); t.sp = e.every; t.ph = 1.2; break }
         case 'hold': case 'siege': case 'cart': case 'flee': this.later.push(e); break
-        case 'sign': this.thing('sign', e.at, e.x).bomb = e.danger; break
+        case 'sign': { const t = this.thing('sign', e.at, e.x); t.bomb = e.danger; t.look = `${e.danger ? 1 : 0}|${e.text ?? ''}|${e.art ?? ''}`; break }
         case 'guard': { const g = this.spawnEnemy('guard', 0, e.at); g.hp = g.max = e.hp; g.name = e.name; g.cast = 1.4; this.eliteLoot = this.lohn(e.troops, e.e); break }
         case 'chase': this.thing('sign', e.at).cap = e.len; this.things[this.things.length - 1].sp = e.speed
       }
@@ -250,7 +251,7 @@ export class Game {
     this.time += dt
     // Engstellen: auf dem Steg und in der Gabelung rückt die Armee zusammen
     this.tight = 9; let fork: Thing | null = null
-    for (const t of this.things) { const d = t.f - this.dist; if (t.type === 'pit' && t.amp > 8 && d < 5 && d + t.amp > -this.rb) this.tight = Math.min(this.tight, Math.abs(t.x) - t.w / 2 - .75); else if (t.type === 'fork' && d < 6 && d + t.amp > -this.rb * .7) { this.tight = Math.min(this.tight, t.sp === 3 ? 1.35 : 1.95); if (d < 1.5) fork = t } }
+    for (const t of this.things) { const d = t.f - this.dist; if (t.type === 'pit' && t.amp > 8 && d < 5 && d + t.amp > -this.rb) this.tight = Math.min(this.tight, Math.abs(t.x) - t.w / 2 - .75); else if (t.type === 'fork' && d < 6 && d + t.amp > -this.rb * .7) { this.tight = Math.min(this.tight, t.sp === 3 ? 1.35 : 1.45); if (d < 1.5) fork = t } }
     if (this.hold) this.tight = 1.45
     const lim = this.limit; this.targetX = clamp(this.targetX, -lim, lim)
     if (fork?.sp === 3) { if (!this.wayN) this.wayN = laneOf(this.x) + 2; const w = this.wayN - 2, m = Math.min(this.rx, 1.35); this.targetX = w ? w * clamp(this.targetX * w, 2.05 + m, lim) : clamp(this.targetX, m - 1.45, 1.45 - m) } else if (fork) { if (!this.side) this.side = this.x < 0 ? -1 : 1; const m = Math.min(this.rx, 1.95) + .5; this.targetX = this.side < 0 ? Math.min(this.targetX, -m) : Math.max(this.targetX, m) } else this.side = this.wayN = 0
@@ -324,21 +325,21 @@ export class Game {
       if (u.flash > 0 && u.pop > 0) u.flash = Math.max(0, u.flash - dt * 4)
     }
   }
-  /** Nahkämpfer stürmt vor und schlägt zu. false = nichts zu tun, zurück in die Formation */
+  /** Nahkämpfer: Schwertkämpfer stürmen weit vor, Ritter bleiben als Schildwall vor der Armee und stoßen zurück, was dagegenrennt. false = nichts zu tun, zurück in die Formation */
   private melee(u: Unit, i: number, dt: number) {
-    const M = CFG.melee, T = TROOPS[u.kind], b = this.boss; let e = u.tgt
-    if (e && (e.id !== u.tid || e.hp <= 0 || e.f - this.dist > M.leash || e.f - this.dist < -3)) { this.free(u); e = null; u.seek = 0 }
+    const M = CFG.melee, T = TROOPS[u.kind], b = this.boss, wall = u.kind === 'knight', weit = wall ? this.rz + M.wall : M.leash; let e = u.tgt
+    if (e && (e.id !== u.tid || e.hp <= 0 || e.f - this.dist > weit || e.f - this.dist < -3)) { this.free(u); e = null; u.seek = 0 }
     if (!e && (u.seek -= dt) <= 0) {
       u.seek = .09 + this.rnd() * .08; let bd = 1e9
-      for (const c of this.close) if (c.hp > 0) { const d = Math.abs(c.x - u.x) * 1.3 + Math.abs(c.f - this.dist - u.f) + c.claims * (c.kind === 'brute' ? .4 : 1.6); if (d < bd) { bd = d; e = c } }
+      for (const c of this.close) if (c.hp > 0 && (!wall || (c.f - this.dist < weit && Math.abs(c.x - this.mx) < this.rx + 1.6))) { const d = Math.abs(c.x - u.x) * 1.3 + Math.abs(c.f - this.dist - u.f) + c.claims * (c.kind === 'brute' ? .4 : 1.6); if (d < bd) { bd = d; e = c } }
       if (e) { u.tgt = e; u.tid = e.id; e.claims++ }
     }
     let gx: number, gf: number, reach: number
     const hitBoss = !e && b && b.kind !== 'horde' && b.mode !== 'intro' && b.mode !== 'dead'
-    if (e) { gx = e.x + (u.x > e.x ? .35 : -.35); gf = e.f - .55; reach = .55 + CFG.enemies[e.kind].radius }
+    if (e) { gx = e.x + (u.x > e.x ? .35 : -.35); gf = e.f - .55; reach = .55 + CFG.enemies[e.kind].radius; if (wall) { gx = clamp(gx, this.mx - this.rx - .5, this.mx + this.rx + .5); gf = Math.min(gf, this.dist + this.rz + 1.1); reach += .5 } }
     else if (hitBoss) { const w = b.kind === 'fort' ? 4 : 2.1; gx = clamp(b.x + u.sx * w, -4.9, 4.9); gf = b.f - (b.kind === 'fort' ? .9 : 1.9) - (Math.floor(u.phase * 9) % 4) * .62; reach = .7 }
     else return false
-    u.out = true; if (e && (e.f - this.dist - u.f) < reach + .9) { const q = u.wear += dt; if (q > .25) { u.wear = 0; u.hp -= .25 * M.wear * this.level.power * (e.kind === 'spear' ? 5 : e.kind === 'brute' || e.kind === 'guard' ? 4 : e.kind === 'shield' ? 1.6 : 1.5) } } const f = this.dist + u.f, dx = gx - u.x, df = gf - f, d = Math.hypot(dx, df), v = M.speed * dt
+    u.out = true; if (e && (e.f - this.dist - u.f) < reach + .9) { const q = u.wear += dt; if (q > .25) { u.wear = 0; u.hp -= .25 * M.wear * (wall ? .5 : 1) * this.level.power * (e.kind === 'spear' ? 5 : e.kind === 'brute' || e.kind === 'guard' ? 4 : e.kind === 'shield' ? 1.6 : 1.5) } } const f = this.dist + u.f, dx = gx - u.x, df = gf - f, d = Math.hypot(dx, df), v = M.speed * dt
     if (d > .12) { const k = Math.min(1, v / d); u.x += dx * k; u.f += df * k } 
     u.atk -= dt
     if (d < reach && u.atk <= 0) {
@@ -346,8 +347,8 @@ export class Game {
       const dmg = this.dmg[u.kind] * CFG.weapons[this.weapon].dmg * (this.count / this.units.length) * (fury ? CFG.perfect.dmg : 1)
       if (e) {
         let left = T.sweep + (u.kind === 'sword' && this.perk('sword', 0) ? 2 : 0), back = 0; const wf = this.dist + u.f, slam = u.kind === 'knight' && this.perk('knight', 1)
-        this.strike(e, dmg, slam); left--; if (e.hp > 0 || e.kind === 'spear') back += e.kind === 'spear' ? 3.5 : CFG.enemies[e.kind].dmg
-        for (let r = Math.floor(wf - 1); r <= wf + 2 && left > 0; r++) for (let c = -1; c <= 1 && left > 0; c++) { const g = this.cell(u.x + c, r); if (g < 0) continue; for (let o = this.grid[g]; o && left > 0; o = o.next) if (o !== e && o.hp > 0 && Math.hypot(o.x - u.x, o.f - wf) < T.arc + CFG.enemies[o.kind].radius) { this.strike(o, dmg, slam); left--; if (o.hp > 0) back += CFG.enemies[o.kind].dmg } }
+        this.strike(e, dmg, slam, wall); left--; if (e.hp > 0 || e.kind === 'spear') back += e.kind === 'spear' ? 3.5 : CFG.enemies[e.kind].dmg
+        for (let r = Math.floor(wf - 1); r <= wf + 2 && left > 0; r++) for (let c = -1; c <= 1 && left > 0; c++) { const g = this.cell(u.x + c, r); if (g < 0) continue; for (let o = this.grid[g]; o && left > 0; o = o.next) if (o !== e && o.hp > 0 && Math.hypot(o.x - u.x, o.f - wf) < T.arc + CFG.enemies[o.kind].radius) { this.strike(o, dmg, slam, wall); left--; if (o.hp > 0) back += CFG.enemies[o.kind].dmg } }
         this.emit('slash', u.x, wf + .4, this.weapon, u.kind)
         u.hp -= .35 + Math.min(7, back) * .55 * this.level.power
         if (u.hp <= 0) { const q = this.count / this.units.length; u.hp = this.hpMax[u.kind]; this.lose(q / (1 - this.guard), u.x, wf); return this.units[i] === u }
@@ -355,7 +356,7 @@ export class Game {
     }
     return true
   }
-  private strike(e: Enemy, dmg: number, slam: boolean) { e.hp -= dmg; e.flash = 1; e.awake = true; e.held = CFG.melee.hold; e.push = e.kind === 'brute' ? .3 : slam ? 7 : 1.2; this.emit('hit', e.x, e.f, this.weapon) }
+  private strike(e: Enemy, dmg: number, slam: boolean, stoss: boolean) { e.hp -= dmg * this.schutz(e); e.flash = 1; e.awake = true; e.held = CFG.melee.hold; e.push = e.kind === 'brute' ? .3 : slam ? 9 : stoss ? 5.5 : 1.2; this.emit('hit', e.x, e.f, this.weapon) }
   private hurtBoss(b: Boss, dmg: number, x: number) { b.hp -= dmg; if (b.flash <= 0) b.flash = 1; this.emit('bossHit', x, b.f - 1.4, dmg) }
 
   private shoot(dt: number) {
@@ -437,7 +438,7 @@ export class Game {
         if (e.hp <= 0 || e.up < 1 || e === a.last || Math.abs(e.x - a.x) > R || e.f < f0 - R || e.f > a.f + R) continue
         if (a.splash) { a.f = e.f; this.burst(a); return true }
         const block = e.kind === 'shield' && a.style === 0
-        e.hp -= a.dmg * (block ? 1 - CFG.shieldBlock : 1); e.flash = block ? .3 : 1; e.push = e.kind === 'brute' ? .8 : block ? .8 : 3.2; e.awake = true
+        e.hp -= a.dmg * (block ? 1 - CFG.shieldBlock : 1) * this.schutz(e); e.flash = block ? .3 : 1; e.push = e.kind === 'brute' ? .8 : block ? .8 : 3.2; e.awake = true
         this.emit(block ? 'block' : 'hit', e.x, e.f, a.w)
         if (!block && a.pierce-- > 0) { a.last = e; return false }
         return true
@@ -449,7 +450,7 @@ export class Game {
     this.emit('burst', a.x, a.f, a.w); const stun = this.perk('mage', 1); let left = 6
     for (let r = Math.floor(a.f - a.splash - .5); r <= a.f + a.splash + .5; r++) for (let c = -2; c <= 2; c++) {
       const i = this.cell(a.x + c, r); if (i < 0) continue
-      for (let e = this.grid[i]; e && left > 0; e = e.next) if (e.hp > 0 && Math.hypot(e.x - a.x, e.f - a.f) < a.splash + CFG.enemies[e.kind].radius * .5) { e.hp -= a.dmg; e.flash = 1; e.awake = true; e.push = e.kind === 'brute' ? .6 : 3.5; if (stun) e.held = .7; left-- }
+      for (let e = this.grid[i]; e && left > 0; e = e.next) if (e.hp > 0 && Math.hypot(e.x - a.x, e.f - a.f) < a.splash + CFG.enemies[e.kind].radius * .5) { e.hp -= a.dmg * this.schutz(e); e.flash = 1; e.awake = true; e.push = e.kind === 'brute' ? .6 : 3.5; if (stun) e.held = .7; left-- }
     }
   }
   private hitBarrel(t: Thing, dmg: number) {
@@ -459,6 +460,24 @@ export class Game {
     if (t.bomb) this.explode(t)
     else if (t.type === 'fence' || t.type === 'wall') this.emit('fenceBreak', t.x, t.f, t.w)
     else { if (this.rune('kette') && !t.look) this.explode(t); this.emit('barrelBreak', t.x, t.f, 0, t); if (t.reward) this.pickups.push({ x: t.x, f: t.f, reward: t.reward, t: 0 }) }
+  }
+  private schutz(e: Enemy) { return e.mut && e.kind !== 'bes' && this.level.place === 'burg' ? CFG.bes.schutz : 1 }
+  /** Trommler und Bannerträger wirken auf alle in ihrem Kreis */
+  private mutig() {
+    const w = this.level.place; if (w !== 'damm' && w !== 'burg') return; let da = false; for (const e of this.enemies) { e.mut = false; if (e.kind === 'bes' && e.hp > 0) da = true } if (!da) return
+    for (const b of this.enemies) if (b.kind === 'bes' && b.hp > 0) for (const e of this.enemies) if (!e.mut && Math.hypot(e.x - b.x, e.f - b.f) < CFG.bes.kreis) e.mut = true
+  }
+  private besTut(e: Enemy, d: number, dt: number) {
+    const B = CFG.bes, w = this.level.place; if (e.mal && !e.name && d < 32) { e.name = 'da'; this.emit('besIn', e.x, e.f, 0, e) }
+    if (w === 'dorf' && e.mal && d < B.wurf && d > 9) { e.mal = 0; const t = this.thing('log', e.f - 1, clamp(e.x, -3, 3)); t.w = B.wurfW; t.amp = t.roll = B.wurfSp; e.held = .5; this.emit('wurf', e.x, e.f, 0, e) }
+    if (w === 'verlies' && d < B.kugelAb && d > 0 && (e.cast -= dt) <= 0) { e.cast = B.kugelAlle; this.zones.push({ kind: 'slam', x: this.mx, f: this.dist, r: B.kugelR, x0: 0, x1: 0, t: 0, dur: B.kugelWarn, lastIn: -9, owner: e.id }); this.emit('warn', e.x, e.f, 0, e) }
+  }
+  /** Gibt true zurück, wenn er wieder aufsteht */
+  private besTot(e: Enemy) {
+    const B = CFG.bes, w = this.level.place
+    if (w === 'friedhof' && e.mal) { e.mal = 0; e.hp = e.max *= B.nochmal; e.up = -B.liegt; e.push = e.flash = e.held = 0; this.emit('wieder', e.x, e.f, 0); return true }
+    if (w === 'mine') { this.explode({ x: e.x, f: e.f, w: 1, bomb: true, hp: 0 } as Thing); const d = e.f - this.dist, r = CFG.bes.knall; if (d < r + this.rz && d > -r - this.rb && Math.abs(e.x - this.mx) < r + this.rx * .6) { this.cause = 'bomb'; this.lose(Math.max(2, Math.ceil(this.count * B.knallTeil * this.rough)), e.x, e.f, true); this.cause = 'foe' } }
+    this.emit('besTot', e.x, e.f, 0); return false
   }
   private explode(t: Thing) {
     const B = CFG.bomb, R = B.radius * (t.bomb ? 1 : .8), b = this.boss; t.hp = 0; this.emit('bomb', t.x, t.f, 0)
@@ -472,12 +491,15 @@ export class Game {
   }
 
   private moveEnemies(dt: number) {
+    this.mutig()
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i], c = CFG.enemies[e.kind]
       if (e.flash > 0) e.flash = Math.max(0, e.flash - dt * 7)
       let gone = e.hp <= 0
+      if (e.up < 0) { e.up = Math.min(0, e.up + dt); if (e.up === 0) { e.up = .01; e.awake = true; this.emit('wieder', e.x, e.f, 1) } else if (e.f - this.dist < -8) e.hp = e.mal = 0; else continue }
+      if (e.kind === 'bes' && gone && e.up === 1 && this.besTot(e)) continue
       if (e.up < 1 && !gone) { // steigt aus dem Boden
-        if (e.f - this.dist > 15 - (e.phase % 1) * 5) continue
+        if (!e.up && e.f - this.dist > 15 - (e.phase % 1) * 5) continue
         if (e.up === 0) this.emit('rise', e.x, e.f, 0); e.up = Math.min(1, e.up + dt * 2.2); e.awake = true; if (e.up < 1) continue
       }
       if (gone && e.kind === 'guard') { this.emit('guardDead', e.x, e.f, 0); this.zones.length = 0; if (this.eliteLoot) this.pickups.push({ x: e.x, f: e.f, reward: { troops: this.eliteLoot }, t: 0 }) }
@@ -486,7 +508,7 @@ export class Game {
         const df = e.f - this.dist
         if (!e.awake && df < c.wake) e.awake = true
         if (e.awake && this.phase !== 'win') {
-          let sp = c.speed; if (e.held > 0) { e.held -= dt; sp *= .12 }
+          let sp = e.mut && this.level.place === 'damm' ? c.speed * CFG.bes.takt : c.speed; if (e.kind === 'bes') this.besTut(e, df, dt); if (e.held > 0) { e.held -= dt; sp *= .12 }
           e.push *= Math.exp(-9 * dt); e.f += (e.push - sp) * dt
           if (e.kind === 'guard') {
             if (!this.elite && df < 21) { this.elite = e; this.emit('guardIn', e.x, e.f, 0, e) }
@@ -508,7 +530,7 @@ export class Game {
           this.cause = 'guard'; this.emit('guardHit', e.x, e.f, 0); this.lose(Math.max(6, this.count * CFG.guard.smash * this.rough), e.x, e.f); this.cause = 'foe'; e.f += CFG.guard.back; e.cast = Math.max(e.cast, .8); if (this.count <= 0) return; continue
         }
         if (this.phase !== 'win' && px * px + pf * pf < 1) {
-          this.emit('kill', e.x, e.f, 1, e.kind); this.lose(c.dmg * this.rough * Math.min(1, Math.max(.35, e.hp / e.max)), e.x, e.f); gone = true
+          this.emit('kill', e.x, e.f, 1, e.kind); this.lose((e.kind === 'bes' ? Math.min(6, 1 + this.count * .05) : c.dmg) * this.rough * Math.min(1, Math.max(.35, e.hp / e.max)), e.x, e.f); gone = true
           if (this.count <= 0) return
         } else if (df < -8) gone = true
       }
@@ -599,14 +621,15 @@ export class Game {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i]; z.t += dt
       if (z.kind === 'hex') { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner)) { this.zones.splice(i, 1); continue } } // Hexer tot: Fluch erlischt
-      else if (z.owner) z.f = this.dist
+      else if (z.owner) { z.f = this.dist; if (!this.enemies.some(e => e.id === z.owner && e.hp > 0)) { this.zones.splice(i, 1); continue } }
+      const kugel = !!z.owner && z.kind === 'slam' && this.elite?.id !== z.owner
       const inside = this.inZone(z); if (inside > this.units.length * .25) z.lastIn = z.t
       if (z.t < z.dur) continue
-      this.zones.splice(i, 1); if (b && z.kind !== 'hex' && z.kind !== 'shot' && b.mode !== 'dead') { b.mode = 'idle'; b.t = 0; if (z.kind === 'lane') b.lunge = 1; if (b.kind !== 'fort') for (const u of this.units) if (u.out && !u.tgt) u.hp -= C.stomp }
+      this.zones.splice(i, 1); if (b && !z.owner && z.kind !== 'shot' && b.mode !== 'dead') { b.mode = 'idle'; b.t = 0; if (z.kind === 'lane') b.lunge = 1; if (b.kind !== 'fort') for (const u of this.units) if (u.out && !u.tgt) u.hp -= C.stomp }
       const win = CFG.perfect.window + .08 * this.rune('rausch'), perfect = !inside && z.dur - z.lastIn < win
-      this.emit(z.kind, z.x, z.f, perfect ? -1 : inside)
-      this.cause = z.kind === 'shot' ? 'shot' : z.kind === 'hex' ? 'hex' : z.owner ? 'guard' : 'boss'
-      if (inside) this.lose(Math.ceil(this.count * inside / this.units.length * Math.min(.95, this.rough * (z.kind === 'hex' ? CFG.hex.share : z.kind === 'shot' ? CFG.siege.share : C[z.kind].share))), z.x, z.f)
+      this.emit(kugel ? 'kugel' : z.kind, z.x, z.f, perfect ? -1 : inside)
+      this.cause = z.kind === 'shot' ? 'shot' : z.kind === 'hex' ? 'hex' : kugel ? 'kugel' : z.owner ? 'guard' : 'boss'
+      if (inside) this.lose(Math.ceil(this.count * inside / this.units.length * Math.min(.95, this.rough * (z.kind === 'hex' ? CFG.hex.share : z.kind === 'shot' ? CFG.siege.share : kugel ? CFG.bes.kugelTeil : C[z.kind].share))), z.x, z.f)
       else if (perfect) this.perfekt(); if (inside) this.serie = 0
       this.cause = 'foe'
       if (this.count <= 0) return

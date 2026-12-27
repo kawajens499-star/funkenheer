@@ -3,6 +3,7 @@ import { CFG, META, RUNES, RUNEN_AB, TROOPS, newMeta, runenPlatz, type Level, ty
 import { typLv } from '../src/feldzug.ts'
 import { Game, fireOn, laneOf } from '../src/game.ts'
 import { rng } from '../src/gen.ts'
+import { zaeher } from '../src/hand.ts'
 export type Bot = 'smart' | 'human' | 'casual' | 'idle' | 'wander' | 'blind' | 'falsch' | 'traege'
 /** blind = weicht Fallen nicht aus, falsch = nimmt das schlechtere Tor, traege = spielt das erste Drittel schlecht (falsche Tore) */
 export function lane(g: Game, miss = 0, mode = ''): number {
@@ -10,6 +11,7 @@ export function lane(g: Game, miss = 0, mode = ''): number {
     let b = 0, v = -1; const pz = g.hold.prize; for (const l of [-1, 0, 1]) { let s = 0; for (const e of g.enemies) { const d = e.f - g.dist; if (laneOf(e.x) === l && d < 27) s += (e.kind === 'brute' ? 6 : 1) / (2 + d) } if (laneOf(g.x) === l) s *= 1.25; if (pz && laneOf(pz.x) === l) s += mode === 'falsch' ? 9 : .05 + g.count * .004; if (s > v) { v = s; b = l } } return b * 3.5 }
   const sp = Math.max(3, g.speed), power = g.count * 1.4 * CFG.weapons[g.weapon].dmg, meleeOnly = g.meta.squad.every(k => TROOPS[k].melee), range = meleeOnly ? 13 : 25; let bx = g.x, bs = -1e9
   let gate = null as null | (typeof g.things)[0]; for (const t of g.things) if (t.type === 'gates' && t.f > g.dist + g.rz * .5 && (!gate || t.f < gate.f)) gate = t
+  let stark = 0; for (const u of g.units) stark += TROOPS[u.kind].dmg * TROOPS[u.kind].rate * (1 + META.dmgPerLevel * (g.meta.lv[u.kind] - 1)); stark = stark * Math.max(1, g.count / Math.max(1, g.units.length)) * CFG.weapons[g.weapon].dmg * 1.1
   for (let i = -6; i <= 6; i++) {
     const cx = i / 6 * g.limit, rx = g.tight < 9 ? g.rx : g.breite(cx), x = g.mitte(cx, rx); let s = -Math.abs(cx - g.x) * .6 - Math.abs(cx) * .05
     for (const z of mode === 'blind' ? [] : g.zones) { const l = z.kind === 'half' || z.kind === 'lane' ? z.x0 : z.x - z.r, r = z.kind === 'half' || z.kind === 'lane' ? z.x1 : z.x + z.r, over = Math.max(0, Math.min(r, x + rx) - Math.max(l, x - rx)) / (2 * rx); s -= over * 90 * (z.kind === 'shot' ? .8 : 1) }
@@ -26,7 +28,7 @@ export function lane(g: Game, miss = 0, mode = ''): number {
       else if (t.type === 'rock') { if (tt < 2.4) s -= 44 * Math.max(0, 1 - dx / (rx + 1.4)) * near }
       else if (t.type === 'fire' && tt < 1.6) { let on = 0; for (const q of [-.2, 0, .3]) if (fireOn(t, g.time + Math.max(0, tt + q))) on++; if (dx < t.w / 2 + rx * .7) s -= on * 9 * near }
     }
-    let e1 = 0; for (const e of g.enemies) { const d = e.f - g.dist; if (d < 0 || d > 22) continue; const dx = Math.abs(e.x - x); if (dx < rx + .3) e1 += (e.kind === 'guard' ? 30 : e.up < 1 ? .3 : e.kind === 'spear' && meleeOnly ? -2 : e.kind === 'brute' ? 9 : e.kind === 'shaman' ? 14 : 1) / (3 + d) } s += Math.min(26, e1 * 9)
+    let e1 = 0, nah = 0; for (const e of g.enemies) { const d = e.f - g.dist; if (d < 0 || d > 22) continue; const dx = Math.abs(e.x - x); if (dx < rx + .3) e1 += (e.kind === 'guard' ? 30 : e.up < 1 ? .3 : e.kind === 'spear' && meleeOnly ? -2 : e.kind === 'brute' ? 9 : e.kind === 'shaman' ? 14 : e.kind === 'bes' ? 3 : 1) / (3 + d); if (d < 9) nah += e.hp } s += Math.min(26, e1 * 9); if (nah > stark && !meleeOnly) s -= Math.min(40, 30 * (nah / stark - 1)) // zu viele auf einmal: ausweichen statt hineinlaufen
     if (s > bs) { bs = s; bx = cx }
   }
   return bx
@@ -43,10 +45,13 @@ export function play(level: Level, meta: Meta, bot: Bot, seed: number): Result {
   }
   return { win: g.phase === 'win', time: g.time, boss: at ? g.time - at : 0, count: g.count, peak, best: g.best, curve, dip, prog: g.dist / level.bossAt, left: g.boss ? g.boss.hp / g.boss.max : 1, lost: g.lost as Record<string, number>, patzer: g.patzer, fehler: g.fehler as Record<string, number> }
 }
+/** Wie im Spiel: wer stärker ausgebaut ist, trifft auf zähere Gegner */
+export const spiel = (L: Level, m: Meta, bot: Bot, seed: number) => play(zaeher(L, m), m, bot, seed)
 /** Ausbau, den man bis Level n ungefähr hat. Tagesschlachten (über 100) spielt man etwa auf Höhe von Level 25 */
 export function typical(n: number, squad: TroopId[], seed = 1): Meta {
   const k = n > 100 ? 25 : n, m = newMeta(), l = typLv(k), r = rng(seed * 13); m.squad = squad; for (const s of squad) m.lv[s] = Math.min(META.maxLevel, Math.round(l)); m.camp = Math.min(META.maxLevel, Math.round(1 + (l - 1) * .55))
+  if (seed % 2) { for (const s of squad) if (seed % 4 === 1) m.lv[s] = Math.min(META.maxLevel, m.lv[s] + 1); return m } // jeder zweite ohne nützliche Rune, davon die Hälfte mit etwas stärkeren Truppen
   const ids = (Object.keys(RUNES) as RuneId[]).filter(x => RUNEN_AB[x] < k); for (let i = 0; i < runenPlatz(k - 1) && ids.length; i++) m.runes[ids.splice(Math.floor(r() * ids.length), 1)[0]] = 1; return m
 }
 /** Trupps, die man auf dieser Höhe hat */
-export const trupps = (n: number): TroopId[][] => n < 2 ? [['bow'], ['bow'], ['bow']] : n < 6 ? [['bow', 'sword'], ['sword', 'bow'], ['bow', 'sword']] : n < 13 ? [['bow', 'sword'], ['bow', 'knight'], ['sword', 'knight']] : [['bow', 'mage'], ['bow', 'sword'], ['sword', 'knight']]
+export const trupps = (n: number): TroopId[][] => n < 2 ? [['bow'], ['bow'], ['bow']] : n < 16 ? [['bow', 'sword'], ['sword', 'bow'], ['bow', 'sword']] : n < 28 ? [['bow', 'sword'], ['bow', 'knight'], ['sword', 'knight']] : [['bow', 'mage'], ['bow', 'sword'], ['sword', 'knight']]
