@@ -110,3 +110,5 @@ for i, n in enumerate(['handleCoins', 'handleCoins2']): mix(f'geld{i}', L('~' + 
 # Plopp: eigene Leute kommen dazu. Klein, rund, ohne Höhen. Mehrere hintereinander macht das Spiel
 mix('plopp0', L('~pop', 0, 0, .8, hi=3000, dur=.25, fade=.1), dur=.25, drive=1, lo=110)
 print(sum(os.path.getsize(f) for f in glob.glob(OUT + '/*.mp3')) // 1024, 'KB', len(glob.glob(OUT + '/*.mp3')))
+# Trommler: echte große Trommel und Rahmentrommel (VCSL, CC0), Schlag links und rechts. Dateien vorher als ~gross_1, ~rahmen_1 ... ablegen
+for i in (0, 1): mix(f'trommel{i}', L(f'~rahmen_{i}', 0, dur=.55, fade=.3), L(f'~gross_{i}', -3, dur=.6, fade=.35), L(f'~tom_{i}', -5, dur=.4, fade=.2), drive=1.8, lo=60)

@@ -127,8 +127,8 @@ export const CFG = {
   // Schwung: ohne Verluste wird die Armee schneller und rammt in die nächste Horde
   flow: { rise: 4.2, speed: .26, ram: .5, reach: 3.6, dmg: .3 },
   hold: { lane: 3.5, breach: 1.3 }, ally: { every: 1.15, radius: 3.2, dmg: .8, speed: 9.5, rise: 1.5 }, crowd: { up: .75, max: 3.2, down: .85, min: .35 }, siege: { warn: 1.35, radius: 1.75, share: .42 },
-  // Besondere Gegner: Trommler treibt an, Stammträger wirft, Wiedergänger steht wieder auf, Sprengmeister platzt, Kugelschwinger schlägt, Bannerträger schützt
-  bes: { kreis: 5.5, takt: 1.5, schutz: .4, wurf: 24, wurfW: 3.4, wurfSp: 6.5, liegt: 1.5, nochmal: .55, knall: 3.4, knallTeil: .22, kugelAb: 15, kugelAlle: 3.4, kugelWarn: 1.25, kugelR: 1.7, kugelTeil: .3 },
+  // Besondere Gegner: Trommler schlägt alle schlag Sekunden, dann stürmt sein Trupp sturm Sekunden lang stoss-mal so schnell; fällt er, stolpert der Trupp, Stammträger wirft, Wiedergänger steht wieder auf, Sprengmeister platzt, Kugelschwinger schlägt, Bannerträger schützt
+  bes: { kreis: 5.5, schlag: 1.05, sturm: .45, stoss: 2.2, hinten: .4, stolpert: 1.2, schutz: .4, wurf: 24, wurfW: 3.4, wurfSp: 6.5, liegt: 1.5, nochmal: .55, knall: 3.4, knallTeil: .22, kugelAb: 15, kugelAlle: 3.4, kugelWarn: 1.25, kugelR: 1.7, kugelTeil: .3 },
   shieldBlock: 0.8, hex: { every: 2.9, warn: 1.1, radius: 1.5, share: 0.3, range: 27 },
   // Hindernisse: share = höchster Anteil der Armee, den eines kosten kann
   saw: { radius: 1.35, share: 0.24 }, rock: { radius: 1.15, share: 0.28, wake: 34 }, fire: { share: 0.2, len: 1.5, duty: 0.5 }, fence: { share: 0.3, perHp: 0.25 },

@@ -82,3 +82,24 @@ def camera(pitch, size, w, h, target=(0, 0, 0), yaw=0):
 def bounce_floor(col=0xb0a090):
     bpy.ops.mesh.primitive_plane_add(size=40); o = bpy.context.object; o.data.materials.append(mat('floor', col, .9)); o.visible_camera = False; return o
 def render(path): s = bpy.context.scene; s.render.filepath = path; bpy.ops.render.render(write_still=True)
+def baumstamm(L, R):
+    """Baumstamm entlang x: gefurchte Rinde, Aststümpfe, Moos, Schnittflächen mit Jahresringen. Gibt alle Teile zurück"""
+    from mathutils import noise, Vector
+    k = R / .66; tief = mat('furche', 0x3d2415, .95); bark = mat('rinde2', 0x6e4426, .9, col2=0x9a6538, noise=.4, noise_scale=2.5 / k); hell = mat('ring1', 0xf0cf94, .8); dunkel = mat('ring2', 0xb97f45, .8); moss = mat('moos3', 0x5f7a26, .95, col2=0x93a83a, noise=.4)
+    N, K = 44, 26; V, P, M, parts = [], [], [], []
+    def teil(prim, m, loc, rot=(0, 0, 0), scale=(1, 1, 1), **kw): getattr(bpy.ops.mesh, f'primitive_{prim}_add')(location=loc, rotation=rot, **kw); o = bpy.context.object; o.scale = scale; o.data.materials.append(m); parts.append(o)
+    for i in range(K):
+        x = -L / 2 + L * i / (K - 1)
+        for j in range(N):
+            a = math.tau * j / N; f = abs(math.sin(a * 5.5 + .5 * noise.noise(Vector((x * .8, math.cos(a), math.sin(a)))))) ** .6; r = R * (.86 + .17 * f + .09 * noise.noise(Vector((x * 1.3, math.cos(a) * 1.5, math.sin(a) * 1.5)))) * (1.05 - .05 * math.sin(math.pi * i / (K - 1))); V.append((x, math.cos(a) * r, math.sin(a) * r))
+    for i in range(K - 1):
+        for j in range(N): P.append([i * N + j, (i + 1) * N + j, (i + 1) * N + (j + 1) % N, i * N + (j + 1) % N]); M.append(0 if abs(math.sin(math.tau * (j + .5) / N * 5.5)) < .3 else 1)
+    me = bpy.data.meshes.new('rolle'); me.from_pydata(V, [], P); [me.materials.append(m) for m in (tief, bark)]
+    for p, m in zip(me.polygons, M): p.material_index = m
+    o = bpy.data.objects.new('rolle', me); bpy.context.scene.collection.objects.link(o); parts.append(o)
+    for sd in (-1, 1):
+        for q, (r, m) in enumerate(((.6, hell), (.5, dunkel), (.44, hell), (.33, dunkel), (.27, hell), (.15, dunkel), (.09, hell))): teil('cylinder', m, (sd * (L / 2 + .02 + q * .012), 0, 0), (0, math.pi / 2, 0), vertices=24, radius=r * k, depth=.06)
+    for x, a, l in ((-.34, .5, .34), (.08, 2.7, .42), (.31, 4.6, .3)):
+        for m, r, d in ((bark, .17, l), (hell, .125, l + .05)): teil('cylinder', m, (x * L, math.cos(a) * (R + .06 * k), math.sin(a) * (R + .06 * k)), (a - math.pi / 2, 0, 0), vertices=10, radius=r * k, depth=(d + .2) * k)
+    for x, a, w in ((-.16, 3.6, .5), (.23, 1.2, .42), (-.4, 1.9, .3)): teil('uv_sphere', moss, (x * L, math.cos(a) * R * .82, math.sin(a) * R * .82), (a - math.pi / 2, 0, 0), (w * k, .32 * k, .2 * k))
+    return parts

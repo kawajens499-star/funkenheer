@@ -160,3 +160,8 @@ if job == 'ziel':  # Bogen am Ende normaler Level und das Lager dahinter
     put('cylinder', holz, (0, 0, 4.75), (0, math.pi / 2, 0), vertices=12, radius=.13, depth=10)
     for i in range(20): x = -4.75 + i * .5; l = 1.15 + .35 * abs(x) / 5 + (.16 if i % 2 else 0); put('cube', tuch if i % 4 < 2 else gold, (x, -.12 + .05 * math.sin(i * 1.3), 4.7 - l / 2), scale=(.5, .07, l), bev=.02)
     shot('ziel', 0, 44, 11.6, 720, 2.6)
+# Rollender Baumstamm, leicht schräg gelegt, damit man eine Schnittfläche sieht
+if job == 'rolle':
+    clear(); from mathutils import Matrix; R = .66; parts = baumstamm(4.3, R); piv = bpy.data.objects.new('p', None); bpy.context.scene.collection.objects.link(piv)
+    for q in parts: q.parent = piv
+    for i in range(10): piv.matrix_world = Matrix.Translation((0, 0, R)) @ Matrix.Rotation(math.radians(13), 4, 'Z') @ Matrix.Rotation(i / 10 * math.tau, 4, 'X'); bpy.context.view_layer.update(); shot('log', i, 46, 5.4, 380, .6)

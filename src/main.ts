@@ -25,7 +25,7 @@ try { const old = JSON.parse(localStorage.getItem('funkenheer.v2') ?? 'null') ??
   // Ab Version 10 zwölf Runen: verdiente bleiben, die dazwischen kommen nach
   if (save.rv !== 2) { let d = 0; while (save.stars[d]) d++; const R = Object.keys(RUNES) as RuneId[], frueher: Partial<Record<RuneId, number>> = { herz: 3, zugabe: 8, kette: 14, schild: 20, donner: 26, ruf: 33, glut: 41, rausch: 48 }; save.alt = R.filter(r => d >= (frueher[r] ?? 99)); save.neu.push(...R.filter(r => d >= RUNEN_AB[r] && !save.alt.includes(r))); save.rv = 2 }
   // Ab Version 11 kommen Ritter und Magier später. Wer sie schon hatte, behält sie
-  if (!old.tv) { let d = 0; while (save.stars[d]) d++; for (const [k, ab] of [['knight', 5], ['mage', 12]] as [TroopId, number][]) if (d >= ab && !save.frei.includes(k)) save.frei.push(k); if (d > 2 && d < ANZAHL) save.neu.push('bes' + ortVon(d + 1).id); save.tv = 1 }
+  if (!old.tv) { let d = 0; while (save.stars[d]) d++; for (const [k, ab] of [['knight', 5], ['mage', 12]] as [TroopId, number][]) if (d >= ab && !save.frei.includes(k)) save.frei.push(k); if (d > 7 && d < ANZAHL) save.neu.push('bes' + ortVon(d + 1).id); save.tv = 1 }
 } catch { /* ohne Speicher spielbar */ }
 const store = () => { try { localStorage.setItem('funkenheer.v2', JSON.stringify(save)) } catch { /* egal */ } }
 fuellen(save.ziele, save.fertig)
@@ -196,7 +196,7 @@ function finish() {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
     if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
     save.cur = d + 1; save.stufe = 0
-    if (first) { if (n === 2) save.neu.push('besdamm'); if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n); if (n % ANZAHL) save.neu.push('bes' + ortVon(n + 1).id) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) { save.neu.push(k); save.lv[k] = Math.max(save.lv[k], Math.round(save.squad.reduce((s, q) => s + save.lv[q], 0) / save.squad.length) - 1) } // Neue sind fast so gut wie die alten, sonst nähme sie keiner mit
+    if (first) { if (n === 8) save.neu.push('besdamm'); if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n); if (n % ANZAHL) save.neu.push('bes' + ortVon(n + 1).id) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) { save.neu.push(k); save.lv[k] = Math.max(save.lv[k], Math.round(save.squad.reduce((s, q) => s + save.lv[q], 0) / save.squad.length) - 1) } // Neue sind fast so gut wie die alten, sonst nähme sie keiner mit
       for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor && !save.alt.includes(r)) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
@@ -230,7 +230,7 @@ function page0(id: string) {
 const maxStufe = (n: number) => save.stars[n - 1] ? Math.min(3, (save.sk[n - 1] ?? 0) + 1) : 0
 /** Die besonderen Gegner der sechs Orte */
 const BES: Record<PlaceId, { name: string; text: string }> = {
-  damm: { name: 'Trommler', text: 'Solange er trommelt, rennen alle in seinem Kreis fast doppelt so schnell. Schalte ihn zuerst aus.' },
+  damm: { name: 'Trommler', text: 'Bei jedem Schlag stürmt sein ganzer Trupp ein Stück vor. Triff ihn, dann kommen alle aus dem Takt und stolpern.' },
   dorf: { name: 'Stammträger', text: 'Er lässt dir seinen Baumstamm entgegenrollen. Weich zur Seite aus, dann ist er harmlos.' },
   friedhof: { name: 'Wiedergänger', text: 'Fällt er um, steht er noch einmal auf. Bleib nicht auf ihm stehen.' },
   mine: { name: 'Sprengmeister', text: 'Er platzt, wenn er fällt. Triff ihn früh, dann reißt er seine eigenen Leute mit.' },
@@ -262,7 +262,7 @@ type Wer = TroopId | 'camp'
 let wer: Wer = 'bow'
 const stufeVon = (k: Wer) => k === 'camp' ? save.camp : save.lv[k], preis = (k: Wer) => price(stufeVon(k), k === 'camp' ? META.campCost : META.cost)
 const kann = (k: Wer) => { const p = preis(k); return (k === 'camp' || open(k)) && !!p && save.coins >= p }
-/** Herberts Heer hat zwei Fächer: Truppen (wer da ist und wer mitkommt) und Runen. Verbessert wird auf der Seite der Truppe */
+/** Das Heer-Menü hat zwei Fächer: Truppen (wer da ist und wer mitkommt) und Runen. Verbessert wird auf der Seite der Truppe */
 let fach: 'truppen' | 'runen' = 'truppen'
 const freieRune = () => save.aktiv.length < runenPlatz(done()) && (Object.keys(RUNES) as RuneId[]).some(r => hat(r) && !save.aktiv.includes(r))
 function drawLager() {
@@ -326,11 +326,11 @@ function showNeu() {
   const k = save.neu[0]; if (!k) { if (direkt) { nachVorne(); reset(); begin() } else home(); direkt = false; return } let kopf = '', titel = '', text = '', bild = '', farbe = ''
   if (k === 'feldzug') { kopf = 'Neuer Feldzug'; titel = 'Sechs Orte, sechzig Level'; text = 'Deine Truppen, Stufen und Münzen hast du noch. Runen bekommst du jetzt der Reihe nach, die alten sind als Münzen ausgezahlt.'; bild = `<img src="${pic('camp')}" alt="">` }
   else if (k === 'sterne') { kopf = 'Neue Regel'; titel = 'Sterne gibt es für Können'; text = 'Es zählt, wie oft dich Fallen, rote Tore und rote Flächen treffen. Drei Sterne bekommt nur, wer fast fehlerfrei spielt. Deine geschafften Level bleiben, den zweiten und dritten Stern kannst du dir neu holen.'; bild = `<div class="stars">${starRow(3)}</div>` }
-  else if (k === 'platz') { kopf = 'Platz für mehr'; titel = runenPlatz(done()) === 2 ? 'Zwei Runen zugleich' : 'Drei Runen zugleich'; text = 'Such dir in Herberts Heer aus, welche zusammen am besten zu deinen Truppen passen.'; bild = `<div class="reihe">${save.aktiv.concat((Object.keys(RUNES) as RuneId[]).filter(r => hat(r) && !save.aktiv.includes(r))).slice(0, runenPlatz(done())).map(runeBild).join('')}</div>` }
+  else if (k === 'platz') { kopf = 'Platz für mehr'; titel = runenPlatz(done()) === 2 ? 'Zwei Runen zugleich' : 'Drei Runen zugleich'; text = 'Such dir im Heer-Menü aus, welche zusammen am besten zu deinen Truppen passen.'; bild = `<div class="reihe">${save.aktiv.concat((Object.keys(RUNES) as RuneId[]).filter(r => hat(r) && !save.aktiv.includes(r))).slice(0, runenPlatz(done())).map(runeBild).join('')}</div>` }
   else if (k.startsWith('ort')) { const n = +k.slice(3), nx = ortVon(n + 1); kopf = `${ortVon(n).name} erobert`; titel = n % ANZAHL ? `Weiter zum Ort ${nx.name}` : 'Du hast die Krone'; text = n % ANZAHL ? `${META.tor} Münzen Beute. Dort sieht alles anders aus und wehrt sich anders.` : `${META.tor} Münzen Beute. Der Feldzug beginnt von vorn, mit deutlich zäheren Gegnern.`; bild = `<img src="${pic('camp')}" alt="">` }
   else if (k.startsWith('bes')) { const w = k.slice(3) as PlaceId; kopf = 'Neuer Gegner'; titel = BES[w].name; text = BES[w].text; bild = `<img src="${pic('bes-' + w)}" alt="">` }
   else if (k in TROOPS) { const T = TROOPS[k as TroopId]; kopf = 'Neue Truppe'; titel = T.name; text = T.text; bild = `<img src="${pic(k)}" alt="">` }
-  else { const R = RUNES[k as RuneId]; if (!R) { save.neu.shift(); showNeu(); return } kopf = (Object.keys(RUNES) as RuneId[]).filter(hat).length === 1 ? 'Deine erste Rune' : 'Neue Rune'; titel = R.name; text = R.text + (save.aktiv.includes(k as RuneId) ? ' Sie ist schon dabei.' : ' In Herberts Heer kannst du sie gegen eine andere tauschen.'); bild = runeBild(k); farbe = RUNEN_FARBE[k as RuneId] }
+  else { const R = RUNES[k as RuneId]; if (!R) { save.neu.shift(); showNeu(); return } kopf = (Object.keys(RUNES) as RuneId[]).filter(hat).length === 1 ? 'Deine erste Rune' : 'Neue Rune'; titel = R.name; text = R.text + (save.aktiv.includes(k as RuneId) ? ' Sie ist schon dabei.' : ' Im Heer-Menü kannst du sie gegen eine andere tauschen.'); bild = runeBild(k); farbe = RUNEN_FARBE[k as RuneId] }
   $('#runes').style.setProperty('--r', farbe || '#4fb3cf'); $('#runes').innerHTML = `<p>${kopf}</p><div class="neubild${farbe ? ' stein' : ''}">${bild}</div><h1>${titel}</h1><p>${text}</p><button class="los">Weiter</button>`; sheet('end', false); sheet('runes', true); snd.play('upgrade')
 }
 $('#runes').addEventListener('click', e => { if (!(e.target as HTMLElement).closest('.los')) return; save.neu.shift(); store(); snd.play('ui'); showNeu() })

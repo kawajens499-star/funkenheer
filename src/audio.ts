@@ -129,6 +129,7 @@ export class Sound {
       case 'chase': this.duck(.5, .5); this.s('horde', { v: .6, rate: .96, big: true }); this.s('hex', { v: .3, at: .25, big: true }); break
       case 'chaseBite': if (this.gate(k, .45)) { this.s('hex', { v: .28, rate: 1.1 * r(.1), big: true }); this.s('quiek', { v: .25, rate: r(.3) }) } break
       // Besondere Gegner
+      case 'schlag': this.s('trommel', { v: .55, nr: n % 2, rate: n % 2 ? 1 : .92, pan, big: true }); break // Trommler: genau im Takt, abwechselnd tief und hell
       case 'besIn': if (this.gate(k, 1)) this.s('troll', { v: .3, rate: 1.35 * r(.1), pan, big: true }); break
       case 'kugel': this.s('clang', { v: .3, rate: .7 * r(.08), pan, big: true }); this.s('brocken', { v: .3, rate: r(.1), pan, big: true }); if (!n) this.s('miss', { v: .3, at: .05, pan }); break
       case 'wurf': this.s('wood', { v: .5, rate: .7, pan, big: true }); this.s('boom', { v: .3, rate: 1.1, at: .05, pan, big: true }); break

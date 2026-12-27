@@ -9,7 +9,7 @@ export interface Panel { def: PanelDef; x0: number; x1: number; value: number; a
 export interface Thing { id: number; type: 'gates' | 'barrel' | 'saw' | 'rock' | 'fire' | 'fence' | 'log' | 'pit' | 'fork' | 'sign' | 'wall'; look: string; f: number; panels: Panel[]; x: number; cx: number; w: number; amp: number; sp: number; ph: number; cap: number; hp: number; max: number; reward: Reward | null; bump: number; roll: number; bomb: boolean; fuse: number; nah?: number }
 export interface Zone { kind: 'slam' | 'half' | 'lane' | 'hex' | 'shot'; x: number; f: number; r: number; x0: number; x1: number; t: number; dur: number; lastIn: number; owner: number }
 export interface Boss { kind: EndDef['kind']; name: string; x: number; f: number; hp: number; max: number; t: number; step: number; mode: string; supply: number; flash: number; rage: boolean; combo: boolean; armor: number; age: number; lunge: number; waves: Wave[][]; next: number }
-export type EvName = 'kugel' | 'wieder' | 'wurf' | 'besIn' | 'besTot' | 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
+export type EvName = 'kugel' | 'wieder' | 'wurf' | 'besIn' | 'besTot' | 'schlag' | 'trotz' | 'patzer' | 'shot' | 'hit' | 'kill' | 'lose' | 'gain' | 'gateGood' | 'gateBad' | 'gateHit' | 'barrelHit' | 'barrelBreak' | 'crash' | 'upgrade' | 'bossIn' | 'warn' | 'slam' | 'half' | 'lane' | 'hex' | 'roar' | 'bossHit' | 'bossDead' | 'win' | 'defeat' | 'volley' | 'arrive' | 'spawn' | 'streak' | 'bomb' | 'perfect' | 'armor' | 'slash' | 'burst' | 'block' | 'saw' | 'rock' | 'burn' | 'fenceBreak' | 'wave' | 'rise' | 'log' | 'fallIn' | 'chase' | 'chaseBite' | 'chaseEnd' | 'guardIn' | 'guardHit' | 'guardDead' | 'ram' | 'shot' | 'holdIn' | 'holdOut' | 'half50' | 'breach' | 'ally' | 'allyHit' | 'cartHit' | 'cartDead' | 'cartHome' | 'fleeIn' | 'fleeOut' | 'gateRam' | 'schild' | 'herz' | 'ruf'
 export type Cause = 'foe' | 'gate' | 'saw' | 'rock' | 'fire' | 'fence' | 'barrel' | 'bomb' | 'log' | 'pit' | 'hex' | 'guard' | 'chase' | 'boss' | 'shot' | 'breach' | 'cart' | 'kugel'
 export type Emit = (e: EvName, x: number, f: number, n: number, ref?: unknown) => void
 
@@ -463,9 +463,11 @@ export class Game {
   }
   private schutz(e: Enemy) { return e.mut && e.kind !== 'bes' && this.level.place === 'burg' ? CFG.bes.schutz : 1 }
   /** Trommler und Bannerträger wirken auf alle in ihrem Kreis */
+  private schlagNr = 0; private sturm = false
   private mutig() {
-    const w = this.level.place; if (w !== 'damm' && w !== 'burg') return; let da = false; for (const e of this.enemies) { e.mut = false; if (e.kind === 'bes' && e.hp > 0) da = true } if (!da) return
+    const w = this.level.place; if (w !== 'damm' && w !== 'burg') return; const q = Math.floor(this.time / CFG.bes.schlag), neu = q !== this.schlagNr; this.schlagNr = q; this.sturm = this.time % CFG.bes.schlag < CFG.bes.sturm; let vorn: Enemy | undefined; let da = false; for (const e of this.enemies) { e.mut = false; if (e.kind === 'bes' && e.hp > 0) da = true } if (!da) return
     for (const b of this.enemies) if (b.kind === 'bes' && b.hp > 0) for (const e of this.enemies) if (!e.mut && Math.hypot(e.x - b.x, e.f - b.f) < CFG.bes.kreis) e.mut = true
+    if (w === 'damm' && neu) { for (const b of this.enemies) if (b.kind === 'bes' && b.hp > 0 && b.awake && b.f > this.dist && (!vorn || b.f < vorn.f)) vorn = b; if (vorn) this.emit('schlag', vorn.x, vorn.f, q, vorn) }
   }
   private besTut(e: Enemy, d: number, dt: number) {
     const B = CFG.bes, w = this.level.place; if (e.mal && !e.name && d < 32) { e.name = 'da'; this.emit('besIn', e.x, e.f, 0, e) }
@@ -477,6 +479,7 @@ export class Game {
     const B = CFG.bes, w = this.level.place
     if (w === 'friedhof' && e.mal) { e.mal = 0; e.hp = e.max *= B.nochmal; e.up = -B.liegt; e.push = e.flash = e.held = 0; this.emit('wieder', e.x, e.f, 0); return true }
     if (w === 'mine') { this.explode({ x: e.x, f: e.f, w: 1, bomb: true, hp: 0 } as Thing); const d = e.f - this.dist, r = CFG.bes.knall; if (d < r + this.rz && d > -r - this.rb && Math.abs(e.x - this.mx) < r + this.rx * .6) { this.cause = 'bomb'; this.lose(Math.max(2, Math.ceil(this.count * B.knallTeil * this.rough)), e.x, e.f, true); this.cause = 'foe' } }
+    if (w === 'damm') for (const o of this.enemies) if (o !== e && o.kind !== 'bes' && o.kind !== 'guard' && Math.hypot(o.x - e.x, o.f - e.f) < B.kreis) o.held = Math.max(o.held, B.stolpert) // ohne Takt stolpert der Trupp
     this.emit('besTot', e.x, e.f, 0); return false
   }
   private explode(t: Thing) {
@@ -508,7 +511,7 @@ export class Game {
         const df = e.f - this.dist
         if (!e.awake && df < c.wake) e.awake = true
         if (e.awake && this.phase !== 'win') {
-          let sp = e.mut && this.level.place === 'damm' ? c.speed * CFG.bes.takt : c.speed; if (e.kind === 'bes') this.besTut(e, df, dt); if (e.held > 0) { e.held -= dt; sp *= .12 }
+          let sp = this.level.place !== 'damm' ? c.speed : e.kind === 'bes' ? c.speed * CFG.bes.hinten : e.mut && this.sturm ? c.speed * CFG.bes.stoss : c.speed; if (e.kind === 'bes') this.besTut(e, df, dt); if (e.held > 0) { e.held -= dt; sp *= .12 }
           e.push *= Math.exp(-9 * dt); e.f += (e.push - sp) * dt
           if (e.kind === 'guard') {
             if (!this.elite && df < 21) { this.elite = e; this.emit('guardIn', e.x, e.f, 0, e) }
@@ -674,7 +677,7 @@ export class Game {
       if (a === 'slam' && b.rage && !again && b.kind !== 'king') b.combo = true
       if (a === 'adds') { const adds = Math.round(C.adds + this.level.grad * 2); for (let i = 0; i < adds; i++) this.spawnEnemy(b.kind === 'king' && i % 5 === 2 && this.level.grad > 3 ? 'shield' : 'grunt', -4.4 + 8.8 * (i % 20) / 19, b.f - 1 + this.rnd() * 2 + Math.floor(i / 20) * 1.2, true); this.emit('roar', b.x, b.f, 0) }
       else if (a === 'wave') { const s = this.rnd() < .5 ? -1 : 1; this.pack('grunt', Math.round(C.wave + this.level.grad), 2 * s, 5, b.f + .5, true); if (this.level.grad > 5) this.pack('runner', 8, -3 * s, 2.6, b.f + 2, true); this.emit('wave', 0, b.f, 0) }
-      else if (a === 'elite') { if (this.level.grad > 5 && b.step % 12 > 6) this.pack('shaman', 2, 0, 6, b.f - 2, true); else this.pack('brute', b.rage ? 2 : 1, 0, 4, b.f + .5, true); this.emit('wave', 0, b.f, 0) }
+      else if (a === 'elite') { if (this.level.grad > 5 && b.step % 12 > 6) this.pack('shaman', 2, 0, 6, b.f - 2, true); else if (this.level.n < 14) this.pack('spear', b.rage ? 9 : 6, 0, 5, b.f + .5, true); else this.pack('brute', b.rage ? 2 : 1, 0, 4, b.f + .5, true); this.emit('wave', 0, b.f, 0) }
       else if (a === 'staemme') { const s = this.rnd() < .5 ? -1 : 1; for (let i = 0; i < (b.rage ? 3 : 2); i++) { const t = this.thing('log', this.dist + 30 + i * 13, (i % 2 ? 2.6 : -2.6) * s); t.w = 5; t.amp = 6; this.emit('wave', 0, b.f, 0) } }
       else if (a === 'tote') { this.pack('grunt', this.mehr(C.wave + this.level.grad * 2 | 0), 0, 8, this.dist + 5, true, true); if (b.rage) this.pack('runner', 10, this.rnd() < .5 ? -3 : 3, 3, this.dist + 8, true, true); this.emit('roar', b.x, b.f, 0) }
       else if (a === 'hexer') { this.pack('shaman', b.rage ? 2 : 1, 0, 7, b.f - 4, true); this.emit('roar', b.x, b.f, 0) }
@@ -698,6 +701,6 @@ export class Game {
       b.t = 0; for (const g of b.waves[b.next]) this.pack(g.kind, g.n, g.x, g.width, this.dist + 30 + (g.kind === 'shaman' ? -8 : 0), true)
       b.next++; this.emit('wave', 0, this.dist + 30, b.next)
     } else if (b.next >= b.waves.length && !this.enemies.length) this.die(b)
-    b.rage = b.next >= b.waves.length; const V = CFG.boss.volley; if ((this.volley -= 1 / 60) <= 0 && this.enemies.length > 3) { this.volley = b.rage ? V.rage : V.every; this.shell(this.mx, V.warn); if (b.rage && this.level.grad > 3) this.shell(this.mx + (this.x > 0 ? -3.1 : 3.1), V.warn + .5) }
+    b.rage = b.next >= b.waves.length; const V = CFG.boss.volley; if ((this.volley -= 1 / 60) <= 0 && this.enemies.length > 3 && this.level.n > 3) { this.volley = b.rage ? V.rage : V.every; this.shell(this.mx, V.warn); if (b.rage && this.level.grad > 3) this.shell(this.mx + (this.x > 0 ? -3.1 : 3.1), V.warn + .5) }
   }
 }

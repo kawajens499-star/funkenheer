@@ -18,6 +18,7 @@ def frames(job, a):
         up = {'sword': None, 'knight': 'Blocking', 'mage': None}[job]; return {'run@57': R(8, up, 3), 'hit@57': seq(at, 7, .8, .12), 'stand@57': R(4, None, 0, id), 'cheer@57': R(6, None, 0, 'Cheer'), 'die@57': seq('Death_A', 6)}
     if job == 'x':
         h = {'damm': 'Dualwield_Melee_Attack_Chop', 'dorf': 'Throw', 'friedhof': '1H_Melee_Attack_Chop', 'mine': '1H_Melee_Attack_Chop', 'verlies': '2H_Melee_Attack_Spin', 'burg': '1H_Melee_Attack_Slice_Diagonal'}[ort]; d = 'Death_C_Skeletons' if ort == 'friedhof' else 'Death_A'
+        if ort == 'damm': w = a['Walking_A']; return {'run@50': [(w, w.frame_range[1] * (i / 6 % 1), None, 0) for i in range(12)], 'die@50': seq('Death_A', 7)}
         r = {'run@50': R(8, None, 0, 'Running_A' if ort != 'dorf' else 'Walking_A'), 'hit@50': seq(h, 7, .85, .08), 'die@50': seq(d, 7)}
         if ort == 'friedhof': r['auf@50'] = seq('Death_C_Skeletons_Resurrect', 8)
         return r
@@ -41,12 +42,13 @@ for x in bpy.data.objects:
     if x.type in ('MESH', 'CURVE') and x.name.startswith(('tube', 'Torus', 'Sphere', 'Cone', 'Cylinder')) and x.type == 'MESH':
         for p in x.data.polygons: p.use_smooth = True
 if port:  # Bild von vorne für die Truppenkarten
-    e.rotation_euler.z = math.radians(-22); act, f = {'unit': ('2H_Ranged_Aiming', 5), 'sword': ('2H_Melee_Idle', 4), 'knight': ('Blocking', 3), 'mage': ('Idle', 5)}.get(job, ('Idle', 5)); camera(14, 4.2 if job == 'captain' else 7 if '_' in job else 4.1, *((900, 900) if "_" not in job else ((int(os.environ.get("PORT", 300)),) * 2)), (0, 0, 1.65 if job == 'captain' else 1.3)); pose(arm, a[act], f); render(f'{OUT}fig/port-{job}-00.png'); sys.exit()
+    e.rotation_euler.z = math.radians(-22); act, f = {'unit': ('2H_Ranged_Aiming', 5), 'sword': ('2H_Melee_Idle', 4), 'knight': ('Blocking', 3), 'mage': ('Idle', 5)}.get(job, ('Idle', 5)); camera(14, 4.2 if job == 'captain' else 7 if '_' in job else 4.1, *((900, 900) if "_" not in job else ((int(os.environ.get("PORT", 300)),) * 2)), (0, 0, 1.65 if job == 'captain' else 1.3)); pose(arm, a[act], f); job == 'damm_x' and trommeln(arm, 'run', 0, 12); render(f'{OUT}fig/port-{job}-00.png'); sys.exit()
 px = round(ppu * span / 8) * 8; os.makedirs(OUT + 'fig', exist_ok=True)
 for name, fr in frames(job, a).items():
     n, pitch = name.split('@'); camera(int(pitch), span, px, px)
     for i, (act, f, up, uf) in enumerate(fr):
         if test and i % 5: continue
         pose(arm, act, f, up, uf)
+        if job == 'damm_x': trommeln(arm, n, i, len(fr))
         if job.endswith('spear'): st = math.sin(i / 5 * math.pi); q = bpy.data.objects['speerschaft']; q.rotation_euler = (math.radians({'run': -172, 'hit': -14, 'die': -100}[n]), 0, 0); q.location.z = .35 + (.9 * st if n == 'hit' else 0); q.location.y = -.1 + (.25 if n == 'hit' else 0); bpy.context.view_layer.update()
         render(f'{OUT}fig/{job}-{n}{"far" if pitch == "32" else ""}-{i:02d}.png')

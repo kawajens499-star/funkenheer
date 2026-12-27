@@ -3,13 +3,14 @@ Klänge: geschichtet aus "FilmCow Recorded SFX" (https://filmcow.itch.io/filmcow
 ## Musik und Stimmen
 Alle CC0 (gemeinfrei, auch kommerziell) von OpenGameArt, bezogen über die Sammlung zuujis-cc0 auf GitHub.
 - Menü: "Medieval: The Bard's Tale" (opengameart.org/content/medieval-the-bards-tale). Märsche: "Medieval: King's Feast" (…/medieval-kings-feast) und "Medieval: The Old Tower Inn" (…/medieval-the-old-tower-inn). Finale: "Medieval: Battle" (…/medieval-battle)
-- Herberts Stimme: Sprachmodell Piper "thorsten_emotional" (huggingface.co/rhasspy/piper-voices), trainiert mit den CC0-Aufnahmen von Thorsten Müller (github.com/thorstenMueller/Thorsten-Voice), Sätze und Bearbeitung in tools/stimme.py
+- Herberts Stimme: künstlich erzeugt mit Qwen3-TTS (huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base und -VoiceDesign, Apache 2.0), keine echte Person. Vorlage tools/herbert.wav, Sätze und Bearbeitung in tools/stimme.py
 - Rufe der Truppe: "Voice Clip Pack: Male Adventurer (RPG)" (…/voice-clip-pack-male-adventurer-rpg). Jubel: "Cheers" (…/cheers-0)
 - Gegner: "80 CC0 creature SFX" (…/80-cc0-creature-sfx), "Goblins Sound Pack" (…/goblins-sound-pack), "Tiny Creatures Sounds" (…/tiny-creatures-sounds)
 - Plopp am Tor: "Bubbles pop" (…/bubbles-pop)
 - Boing: "Boings" (…/boings). Münzen und Topfdeckel: "50 RPG sound effects" von Kenney (kenney.nl)
 Schriften: Paytone One (Vernon Adams) und Rammetto One (Vernon Adams), beide SIL Open Font License, auf die benötigten Zeichen gekürzt und im Spiel als "Schrift" und "Logo" eingebunden. Grafik-Bibliothek: three.js (MIT).
 - Pfeifen der fallenden Felsbrocken: Okarina aus der "Versilian Community Sample Library" (github.com/sgossner/VCSL), CC0
+- Trommel des Trommlers: Rahmentrommel, große Trommel und Tom aus derselben Sammlung (VCSL), CC0
 
 ## Figuren und Umgebung
 Grundmodelle und Animationen: KayKit von Kay Lousberg (www.kaylousberg.com), CC0 (frei, auch kommerziell): Adventurers, Skeletons, Medieval Hexagon, Halloween Bits.

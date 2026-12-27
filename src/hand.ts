@@ -4,6 +4,7 @@ import type { EndKind, EnemyKind, HoldWave, Level, LevelEvent, Meta, MoodId, Pan
 import haerte from './haerte.json' with { type: 'json' }
 import gemessen from './plan.json' with { type: 'json' }
 import { ANZAHL, grad, ortVon, typLv, zeile } from './feldzug.ts'
+import { STUFEN } from './stufen.ts'
 import { CHUNKS, banner, barrel, bomb, dps, ending, foes, hp, pack, pair, pump, rng, type Ctx } from './gen.ts'
 
 const half: PanelDef = { op: 'mul', n: .5 }, add = (n: number): PanelDef => ({ op: 'add', n: Math.round(n) })
@@ -100,19 +101,19 @@ function weg(c: Ctx, arten: string[]) {
   const g: PanelDef = { op: 'mul', n: 3 }, r = add(plus); c.ev.push({ at: a + 66, type: 'gates', panels: s > 0 ? [{ def: r, x0: -4.7, x1: -.5 }, { def: g, x0: .5, x1: 4.7 }] : [{ def: g, x0: -4.7, x1: -.5 }, { def: r, x0: .5, x1: 4.7 }] }); return 98
 }
 /** Armee hält vor drei Bahnen. Die Wellen kommen meist durch die Mitte, damit man sich vom Brocken losreißen muss */
-function bahnen(c: Ctx, p: { x: number; sec: number; look: 'eis' | 'truhe'; reward: Reward }, dur: number, k: number) {
+export function bahnen(c: Ctx, p: { x: number; sec: number; look: 'eis' | 'truhe'; reward: Reward }, dur: number, k: number, einfach = false) { // einfach = ohne Brocken und Säge, solange man die noch nicht kennt
   const w: HoldWave[] = [], n = (sec: number) => foes(c, sec * k), side = p.x < 0 ? 1 : -1 as -1 | 1, add = (t: number, lane: -1 | 0 | 1, kind: EnemyKind, m: number) => w.push({ t, lane, kind, n: Math.max(1, Math.round(m)) })
   for (let t = .5, i = 0; t < dur - 3; t += 5.4, i++) { add(t, ([0, side, 0, -side, side, 0, -side] as (-1 | 0 | 1)[])[i % 7], i % 4 === 1 && c.n > 3 ? 'spear' : 'grunt', n(1 + i * .16)); if (i % 2) add(t + 2.2, side, 'runner', n(.4)) }
-  add(dur * .55, 0, 'brute', Math.min(3, n(1.1) * 2 / 45)); w.sort((a, b) => a.t - b.t)
+  add(dur * .55, 0, einfach ? 'spear' : 'brute', Math.min(einfach ? 12 : 3, n(1.1) * (einfach ? .7 : 2 / 45))); w.sort((a, b) => a.t - b.t)
   c.ev.push({ at: c.at + 8, type: 'hold', e: +c.E.toFixed(1), dur, prize: { x: p.x, hp: hp(c, p.sec), half: Math.round(c.g * .5), reward: p.reward, look: p.look }, waves: w })
   // Trennmauern gehören zur Strecke: man sieht sie von weitem und läuft danach durch eine der drei Gassen hinaus
-  c.ev.push({ at: c.at + 13, type: 'fork', len: 47, ways: 3 }, { at: c.at + 46, type: 'saw', x: 0, amp: .8, speed: 2.2, ph: 1 }, { at: c.at + 50, type: 'gates', panels: [{ def: { op: 'add', n: Math.max(2, Math.round(c.g * .4)) }, x0: -4.7, x1: -1.95 }, { def: { op: 'mul', n: 2 }, x0: -1.5, x1: 1.5 }, { def: pump(c, c.g * .25, c.g * .7, 1.2), x0: 1.95, x1: 4.7 }] }); return 58
+  c.ev.push({ at: c.at + 13, type: 'fork', len: 47, ways: 3 }, ...(einfach ? [] : [{ at: c.at + 46, type: 'saw' as const, x: 0, amp: .8, speed: 2.2, ph: 1 }]), { at: c.at + 50, type: 'gates', panels: [{ def: { op: 'add', n: Math.max(2, Math.round(c.g * .4)) }, x0: -4.7, x1: -1.95 }, { def: { op: 'mul', n: 2 }, x0: -1.5, x1: 1.5 }, { def: pump(c, c.g * .25, c.g * .7, 1.2), x0: 1.95, x1: 4.7 }] }); return 58
 }
 interface Beat { k: string; g?: number; d: number; s?: number } // g = Leute danach, d = Druck
 export interface Hand { n: number; name: string; idee: string; place: PlaceId; mood: MoodId; end: EndKind; hard: number; rough: number; start?: number; at?: number; par?: number; beats: Beat[] }
 const b = (k: string, g: number, d = .6, s = 1): Beat => ({ k, g, d, s }), f = (k: string, d: number, s = 1): Beat => ({ k, d, s })
 /** Nummern: 1 bis 60 Feldzug (feldzug.ts), 111 bis 140 Tagesschlachten */
-export const bau = (n: number): Hand => n > 100 ? tagwerk(n - 100) : zeile(n)
+export const bau = (n: number): Hand => { if (n > 100) return tagwerk(n - 100); const H = zeile(n), S = STUFEN[n]; return S ? { ...H, start: S.start, at: S.at ?? 24, par: undefined, beats: S.stufen.map(q => ({ k: q.k, g: q.g, d: q.d, s: q.s ?? (n % 2 ? 1 : -1) })) } : H }
 export const marks: [string, number][] = [] // Anfang jedes Schritts, nur für die Prüfung
 /** Jedes Level beginnt mit ein oder zwei Leuten gegen einzelne Gegner: erst einer, dann zwei, dann drei. Dabei wächst man auf T. Acht verschiedene Anfänge, nur zwei Sonderlevel ziehen gleich mit einem Heer los */
 function auftakt(c: Ctx, nr: number, st: number, T: number) {
@@ -155,16 +156,16 @@ function besondere(ev: LevelEvent[], nr: number, ab: number, place: PlaceId) {
 /** plan = gemessene Armeegröße am Anfang jedes Schritts (tools/messen.ts) */
 export function handmade(H: Hand, scale = 1, plan: number[] = (gemessen as Record<string, number[]>)[H.n] ?? []): Level {
   const hard = H.hard * scale
-  const nr = H.n, tag = nr > 100, n = tag ? 7 : grad(nr), power = tag ? 1.55 : 1 + .115 * (typLv(nr) - 1), ort = tag ? null : ortVon(nr), tor = tag || nr % 10 === 0, st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(nr * 131), ev: [], power, place: H.place, wache: ort?.waechter }, names: string[] = []; marks.length = 0; const soll: [number, number][] = [], los = st >= 24 ? st : 1 + nr % 2
+  const nr = H.n, tag = nr > 100, n = tag ? 7 : grad(nr), power = tag ? 1.55 : 1 + .115 * (typLv(nr) - 1), ort = tag ? null : ortVon(nr), tor = tag || nr % 10 === 0, st = H.start ?? 5, c: Ctx = { at: H.at ?? 32, n, E: st + 1, g: 5, W: 0, s: 1, d: 1, r: rng(nr * 131), ev: [], power, place: H.place, wache: ort?.waechter }, names: string[] = []; marks.length = 0; const soll: [number, number][] = [], eigen = tag ? undefined : STUFEN[nr], los = eigen || st >= 24 ? st : 1 + nr % 2
   if (los < st) { const v = c.at; c.at = 20; soll.push([0, 1]); auftakt(c, nr, los, st); c.at += Math.max(0, v - 18) }
   const kampf = c.at, frei = 1 + nr / 6; let zahl = st, mals = 0 // ab hier beginnen die Schritte; zahl = so groß soll das Heer gerade sein
   for (const [i, q] of H.beats.entries()) {
     if (plan[i]) c.E = Math.max(1.5, plan[i])
-    c.d = q.d * hard; c.s = q.s ?? 1; c.g = q.g ? Math.max(4, Math.min((q.g - c.E) * 1.2, c.E * 1.6 + 8)) : c.E * .15; const run = MORE[q.k] ?? CHUNKS[q.k].run; if (q.k === 'zweifass') c.W = 2
-    const w = c.W; marks.push([q.k, c.at]); soll.push([c.at - 24, c.E]); const alt = c.ev.length, vorher = c.E; c.at += run(c) + 4; if (!tag) { zahl = q.g ?? zahl; if (!['gabel', 'graebergabel', 'dreiwege'].includes(q.k)) mals += mass(c.ev.slice(alt), vorher, zahl, Math.ceil(frei * (i + 1) / H.beats.length) - mals) } if (st < 24 && i < 4) for (const x of c.ev.slice(alt)) if (x.type === 'pack' && x.kind !== 'brute' && x.kind !== 'shaman') x.n = Math.min(x.n, Math.max(2, Math.round((x.e ?? 5) * [.45, .7, 1.1, 1.6][i])))   // die ersten Gruppen bleiben klein
+    c.d = q.d * hard; c.s = q.s ?? 1; c.g = q.g ? Math.max(4, Math.min((q.g - c.E) * 1.2, c.E * 1.6 + 8)) : c.E * .15; const run = eigen ? (x: Ctx) => eigen.stufen[i].run(x, x.at, x.s) : MORE[q.k] ?? CHUNKS[q.k].run; if (q.k === 'zweifass') c.W = 2
+    const w = c.W; marks.push([q.k, c.at]); soll.push([c.at - 24, c.E]); const alt = c.ev.length, vorher = c.E; c.at += run(c) + 4; if (!tag && !eigen) { zahl = q.g ?? zahl; if (!['gabel', 'graebergabel', 'dreiwege'].includes(q.k)) mals += mass(c.ev.slice(alt), vorher, zahl, Math.ceil(frei * (i + 1) / H.beats.length) - mals) } if (!eigen && st < 24 && i < 4) for (const x of c.ev.slice(alt)) if (x.type === 'pack' && x.kind !== 'brute' && x.kind !== 'shaman') x.n = Math.min(x.n, Math.max(2, Math.round((x.e ?? 5) * [.45, .7, 1.1, 1.6][i])))   // die ersten Gruppen bleiben klein
      if (q.k === 'halttruhe') c.W = Math.max(1, w); else if (q.k === 'zweifass') c.W = w === 2 ? 1 : w; if (q.g) c.E = q.g * .88; else if (st >= 24) c.E *= .93; names.push(q.k)
   }
-  if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .62 * H.hard * (scale > 1 ? 1 + (scale - 1) * .35 : scale); besondere(c.ev, nr, kampf, H.place); c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c)
+  if (plan[H.beats.length]) c.E = plan[H.beats.length]; c.d = .62 * H.hard * (scale > 1 ? 1 + (scale - 1) * .35 : scale); if (!eigen) besondere(c.ev, nr, kampf, H.place); c.ev.sort((x, y) => x.at - y.at); const e = ending(H.end, c); if (eigen?.ende) e.waves = eigen.ende(c)
   const M = plan.length > H.beats.length ? plan[H.beats.length] * .8 : H.beats.reduce((m, q) => Math.max(m, q.g ?? 0), 0) * .62, B = tor && ort?.boss && H.end === 'king' ? ort.boss : {}
   return { n: nr, name: H.name, idee: H.idee, place: H.place, hart: true, grad: n, tor, mood: H.mood, start: los, bossAt: Math.round(c.at + 4), power: +power.toFixed(3), rough: +(H.rough * Math.max(.75, Math.min(4, scale ** (st >= 24 ? .85 : .4)))).toFixed(3), par: Math.max(8, Math.round(H.par ?? M)), end: { ...e, ...B, e: +c.E.toFixed(1), hp: H.end === 'ziel' ? 0 : Math.round(dps(c) * (H.end === 'grimm' ? 19 : 13) * Math.max(.5, Math.min(1.15, scale ** .4))) }, chunks: names, events: c.ev.map(x => ({ ...x, at: +x.at.toFixed(1), e: x.type === 'pack' && x.at < kampf ? x.e : +(soll.filter(m => m[0] <= x.at).pop()?.[1] ?? st).toFixed(1) })) }
 }

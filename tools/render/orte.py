@@ -1,5 +1,6 @@
 # Gegner je Ort: gleiche Rollen (g0 g1 g2 runner shield spear brute), eigenes Aussehen, dazu ein besonderer Gegner (x)
 from figures import *
+from mathutils import Matrix, Vector
 def frisch(glb, weg=()):
     o, a = load(find(glb)); arm = rig(o); hide(o, ['1H_Axe', '1H_Axe_Offhand', '2H_Axe', 'Barbarian_Round_Shield', 'Mug', '1H_Crossbow', '2H_Crossbow', 'Knife', 'Knife_Offhand', 'Throwable', '1H_Sword', '1H_Sword_Offhand', '2H_Sword', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield', *weg]); return o, a, arm
 def haut(o): return [x for x in o if x.type == 'MESH']
@@ -50,8 +51,8 @@ def dorf(k):
     if k == 'spear': speer(arm, 'haken', 0xe0202c)
     if k == 'brute': gear('axe_2handed.gltf', arm, 'handslot.r', scale=1.35)
     if k == 'x': # Stammträger: der Stamm liegt quer vor der Brust
-        ri, ho = mat('rinde', 0x6b4128, .9, col2=0x4a2c1a, noise=.6, noise_scale=4), mat('schnitt', 0xf0c88a, .7); q = mesh_obj('cylinder', ri, vertices=20, radius=.42, depth=3.1); attach(q, arm, 'chest', (0, .15, .72), (0, 90, 0))
-        for s in (-1, 1): e = mesh_obj('cylinder', ho, vertices=20, radius=.35, depth=.03); attach(e, arm, 'chest', (s * 1.56, .15, .72), (0, 90, 0))
+        g = leer_(arm, 'chest', (0, .02, .74), (0, 24, 10))
+        for q in baumstamm(2.9, .36): q.parent = g
     return arm, a, o
 # ── Nebelfriedhof: Skelette ohne Dornen, dunkles Leichentuch, grüne Augen ──
 def friedhof(k):
@@ -140,12 +141,27 @@ def burg(k):
         q = an(g, mesh_obj('cube', st, size=1), (0, 0, 2.1)); q.scale = (1.35, .06, 1.6); d = an(g, mesh_obj('uv_sphere', go, segments=20, ring_count=10, radius=.36), (0, 0, 2.2)); d.scale = (1, .35, 1); gear('sword_1handed.gltf', arm, 'handslot.r', scale=1.1)
     return arm, a, o
 # ── Herbstdamm: nur der besondere Gegner ist neu, ein Trommler ──
+# Große Schnurtrommel vor dem Bauch, dicke rote Schlägel, goldene Mütze mit Feder. Die Schlägel führt trommeln() Bild für Bild, die Arme folgen
 def damm(k):
-    arm, a, o = grunt(1)
+    arm, a, o = grunt(1); bpy.context.view_layer.update()
     for x in list(bpy.data.objects):
-        if 'Skeleton_Axe' in x.name: bpy.data.objects.remove(x)
-    r, f, h = mat('trommel', 0xc8261c, .5, col2=0xa01a14, noise=.1), mat('fell2', 0xffeccb, .8), mat('reif2', 0xffc23a, .35, metal=.7); q = mesh_obj('cylinder', r, vertices=28, radius=.66, depth=.8); attach(q, arm, 'chest', (0, -.12, .92), (70, 0, 0)); e = mesh_obj('cylinder', f, vertices=28, radius=.62, depth=.84); attach(e, arm, 'chest', (0, -.12, .92), (70, 0, 0))
-    for s in (-1, 1): t = mesh_obj('torus', h, major_radius=.66, minor_radius=.06, major_segments=28, minor_segments=8); t.parent = q; t.location = (0, 0, s * .38)
-    for s in 'lr': g = leer_(arm, 'handslot.' + s); an(g, tube([(0, 0, -.1), (0, 0, .4), (0, 0, .75)], [.045, .045, .045], mat('schlegel', 0xe0b070, .6)), (0, 0, 0)); an(g, mesh_obj('uv_sphere', f, segments=14, ring_count=8, radius=.13), (0, 0, .8))
+        if any(w in x.name for w in ('Skeleton_Axe', 'Hood', 'Cape')) or x.name.startswith('tube'): bpy.data.objects.remove(x)
+    r, f, g, w, d = mat('trommel', 0xc8261c, .5, col2=0xa01a14, noise=.1), mat('fell2', 0xfff3dc, .8), mat('gold', 0xffc23a, .35, metal=.6), mat('schnur', 0xfff8ea, .7), mat('dunkel', 0x4a1a16, .9)
+    T = bpy.data.objects.new('trommel', None); bpy.context.scene.collection.objects.link(T); attach(T, arm, 'chest', (0, 0, 0)); bpy.context.view_layer.update(); T.matrix_world = Matrix.Translation((0, -1.0, .52)) @ Matrix.Rotation(math.radians(9), 4, 'X'); R, H = .8, .84
+    an(T, mesh_obj('cylinder', r, vertices=36, radius=R, depth=H), (0, 0, 0)); an(T, mesh_obj('cylinder', f, vertices=36, radius=R - .05, depth=H + .05), (0, 0, 0)); an(T, mesh_obj('cylinder', mat('fleck', 0xe9cfa4, .9), vertices=28, radius=.3, depth=H + .056), (0, 0, 0))
+    for s in (-1, 1): an(T, mesh_obj('torus', g, major_radius=R + .01, minor_radius=.085, major_segments=36, minor_segments=8), (0, 0, s * H / 2))
+    P = [(math.cos(i / 20 * math.tau) * (R + .03), math.sin(i / 20 * math.tau) * (R + .03), (.33 if i % 2 else -.33)) for i in range(21)]; an(T, tube(P, [.034] * 21, w), (0, 0, 0))  # Zickzack der Spannschnur: daran erkennt man eine Trommel
+    kugel(arm, g, 'head', (0, .84, -.12), .54, (1, .8, 1)); reif(arm, d, 'head', (0, .74, -.1), .53, .11, (76, 0, 0)); q = leer_(arm, 'head', (0, 1.16, -.22), (0, 0, 0))
+    for i, (h, b) in enumerate(((.0, .1), (.22, .19), (.44, .2), (.64, .13))): an(q, mesh_obj('uv_sphere', r, segments=14, ring_count=8, radius=b * 1.25), (.05 * i * i, h, -.1 * i)).scale = (1.05, 1.2, .8)
+    arm['schlegel'] = 1
+    for s in 'lr':
+        z = bpy.data.objects.new('ziel.' + s, None); bpy.context.scene.collection.objects.link(z); c = arm.pose.bones['lowerarm.' + s].constraints.new('IK'); c.target = z; c.chain_count = 2
+        k_ = bpy.data.objects.new('stock.' + s, None); bpy.context.scene.collection.objects.link(k_); an(k_, tube([(0, 0, -.14), (0, 0, .4), (0, 0, .86)], [.06, .055, .05], mat('stock', 0xf0c078, .6)), (0, 0, 0)); an(k_, mesh_obj('uv_sphere', mat('kopf', 0xe8302a, .6), segments=18, ring_count=10, radius=.2), (0, 0, .92))
     return arm, a, o
+HUB = (0, .3, .55, .74, .88, .96, 1, 1, 1, .95, .8, .45)  # wie hoch ein Schlägel nach seinem Schlag steht, 12 Bilder = zwei Schläge
+def trommeln(arm, name, i, n):
+    for s, sd, v in (('l', 1, 0), ('r', -1, 6)):
+        h = HUB[(i - v) % 12] if name == 'run' else 1; A, B = Vector((sd * .5, -.4, 1.2)), Vector((sd * .74, -.12, 1.62)); a, b = Vector((sd * .2, -1.05, 1.12)), Vector((sd * 1.12, -.35, 2.5)); q = min(1, i / 4) if name == 'die' else 0
+        H, T = A.lerp(B, h), a.lerp(b, h); H, T = H.lerp(Vector((sd * .95, -.5, .25)), q), T.lerp(Vector((sd * 1.5, -1.1, .12)), q); bpy.data.objects['ziel.' + s].location = H; k = bpy.data.objects['stock.' + s]; k.location = H; k.rotation_mode = 'QUATERNION'; k.rotation_quaternion = (T - H).to_track_quat('Z', 'Y'); arm.pose.bones['lowerarm.' + s].constraints[0].influence = 1 - q
+    bpy.context.view_layer.update()
 ORTE = {'damm': damm, 'dorf': dorf, 'friedhof': friedhof, 'mine': mine, 'verlies': verlies, 'burg': burg}

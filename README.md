@@ -33,3 +33,4 @@ Nachladen: `javac -d /tmp/t android/java/de/funkenheer/spiel/Update.java tests/U
 ## Web-Fassung (iPhone)
 Liegt im Zweig `gh-pages` und läuft über GitHub Pages. Nach `node tools/version.mjs`: `node tools/netz.mjs ORDNER` erzeugt die Seite, der Inhalt kommt als einziger Commit nach `gh-pages`.
 Beim ersten Öffnen lädt die Seite das Spiel einmal in den Speicher des Geräts, danach startet es auch ohne Netz. Neue Versionen lädt sie selbst.
+- Level 1 bis 10 sind Schritt für Schritt von Hand gesetzt (`src/stufen.ts`), Level 11 bis 60 stehen noch in `src/feldzug.ts` und `src/hand.ts`.
