@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { CFG, MOODS, TROOPS, type MoodId, type Level, type PlaceId, type TroopId } from './config.ts'
-import { fireOn, type Game, type Panel, type Pickup, type Thing, type Zone } from './game.ts'
+import { fireOn, gitterZu, gitterWarn, type Game, type Panel, type Pickup, type Thing, type Zone } from './game.ts'
 import { Sprites, fogUniforms, frames, gegner, setGegner, loadSprites, loadTexture, textures } from './sprites.ts'
 import { Effects } from './effects.ts'
 import geo from './gfx/geo.json'
@@ -109,6 +109,8 @@ export const SPRITE: Record<TroopId, string> = { bow: 'unit', sword: 'sword', kn
 const FOE = { brute: 'brute', shield: 'shield', runner: 'runner', shaman: 'shaman', spear: 'spear', bes: 'x' } as Record<string, string>
 /** Größe und Farbe der besonderen Gegner */
 const BES = .98, BESFARBE: Record<PlaceId, number> = { damm: 0xff9a2a, dorf: 0xffc05a, friedhof: 0x4dff8a, mine: 0xff5a1e, verlies: 0xff4a3a, burg: 0xff3040 }
+/** Bild, Höhe, Größe, Farbe */
+const BEUTE: Record<string, [string, number, number, number]> = { bier: ['bier', .9, 1.05, 0xffb52e], suppe: ['kessel', 1.1, 1, 0xff8a3a], horn: ['horn', 1.1, 1.05, 0x8fd8ff], balliste: ['balliste', .8, 1.05, 0xffc42e] }
 export class View {
   fx = new Effects(); r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(55, 1, 2, 110); time = 0; unitsPerPixel = .02; scaleCam = 1; quality = 0; fps = 60; low = 0
   private doors: T.Mesh[] = []; place: PlaceId | '' = ''; private want: PlaceId = 'damm'; private sets: { o: T.InstancedMesh; m: T.MeshBasicMaterial }[] = []; private chaseK = 0; private world = 0xffffff
@@ -189,7 +191,7 @@ export class View {
   reset() { this.fx.clear(); this.kick = this.trauma = this.bossFall = this.camX = this.roll = this.far = this.chaseK = 0; this.slamT = 1; for (const r of this.rags) r.on = false }
   project(x: number, y: number, f: number) { this.v.set(x, y, -f).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight } }
   ragdoll(kind: string, x: number, f: number, power = 1, vx = rand(-3.5, 3.5)) {
-    const r = this.rags.find(r => !r.on) ?? this.rags[Math.floor(Math.random() * this.rags.length)], q = power * rand(.45, 1.35), own = kind in SPRITE, v = own ? SPRITE[kind as TroopId] : FOE[kind] ?? (Math.random() < .5 ? 'g1' : Math.random() < .7 ? 'g0' : 'g2')
+    const r = this.rags.find(r => !r.on) ?? this.rags[Math.floor(Math.random() * this.rags.length)], q = power * rand(.45, 1.35), own = kind in SPRITE, v = own ? SPRITE[kind as TroopId] : kind.startsWith('bes_') ? 'x_' + kind.slice(4) : FOE[kind] ?? (Math.random() < .5 ? 'g1' : Math.random() < .7 ? 'g0' : 'g2')
     Object.assign(r, { on: true, kind: v, x, y: .05, z: -f, vx: vx * q, vy: rand(4, 9.5) * q, vz: (own ? 1 : -1) * rand(3, 9) * q, rot: 0, vr: kind === 'brute' ? rand(-1, 1) : rand(-9, 9), t: 0 })
   }
 
@@ -220,31 +222,31 @@ export class View {
     }
     if (win && g.level.tor && g.gate < .5 && (g.boss?.t ?? 0) > .7) { const f = g.dist + g.rz * .9 + 1.6 + (g.gate >= 0 ? -g.gate * 5 : 0), sh2 = Math.abs(Math.sin(t * 11)) * .1; G.put(F.soft[0], g.x + .3, .02, -f, 3.4, 6.4, 0, .05, .02, .08, .6 * (g.gate > 0 ? 1 - g.gate * 2 : 1)); S.put(F.ramme[0], g.x, .1 + sh2, -f, 1.05, 1.05, 0, 1.08, 1.08, 1.08, g.gate > 0 ? 1 - g.gate * 2 : 1, 0, 0, 0, .3) }
     this.masse += (g.masse - this.masse) * (1 - Math.exp(-1.2 * realDt)); if (g.phase === 'run' && !this.stage && Math.random() < (Math.max(0, g.flow - .5) + g.masse * 1.6) * dt * 34) { const s = Math.random() < .5 ? -1 : 1; this.fx.dust(g.mx + s * g.rx * rand(.7, 1.1), -g.dist + rand(0, g.rb), 1, 2.2, .6 + g.masse * .5) } // Staub an den Füßen, bei einer großen Armee ringsum
-    if (g.ally && !this.stage) this.drawAlly(g); if (g.cart && !this.stage) this.drawCart(g)
+    if (g.ally && !this.stage) this.drawAlly(g); if (g.cart && !this.stage) this.drawCart(g); if (!this.stage) this.drawBeute(g, dt)
     if (fury) this.fx.fury(g.mx, -g.dist, dt, g.rx, (g.rz + g.rb) / 2)
 
     // ── Gegner ──
-    const E = gegner, wo = g.level.place ?? 'damm'
+    const E = gegner, hier = g.level.place ?? 'damm'
     for (const e of g.enemies) {
-      const d = e.f - g.dist; if (d > 78) continue
+      const d = e.f - g.dist, wo = e.art, X = wo === hier ? 'x' : 'x_' + wo; if (d > 78) continue
       if (e.kind === 'bes') { // auf einen Blick zu erkennen: Kreis am Boden, bei Trommler und Bannerträger so groß wie die Wirkung
         const c = BESFARBE[wo], kreis = wo === 'damm' || wo === 'burg', ph = g.time / CFG.bes.schlag % 1, tr = wo === 'damm', p = tr ? .35 + .65 * (1 - ph) ** 2 : .8 + Math.sin(t * 4) * .2, k = kreis ? CFG.bes.kreis * 2 : 3; if (e.up >= 0) { G.hex(F.glow[0], e.x, .03, -e.f, k * 1.15, k * (kreis ? 1 : .8), 0, c, 1, (kreis ? .3 : .55) * p, 1); if (kreis) G.hex(F.ring[0], e.x, .035, -e.f, k, k * .92, 0, c, 1, .4 * p, 1); if (tr && e.up === 1) { const w = k * (.15 + .95 * (1 - (1 - ph) ** 2)); G.hex(F.ring[0], e.x, .04, -e.f, w, w * .92, 0, 0xffe2a0, 1, .95 * (1 - ph) ** 1.5, 1) } }
-        if (e.up < 1 && !e.mal) { const a = e.up < 0 ? E['x-die'] : E['x-auf'], b = e.up < 0 ? Math.min(a.length - 1, Math.floor((e.up + CFG.bes.liegt) * 13)) : Math.min(a.length - 1, Math.floor(e.up * a.length)); G.put(sh, e.x + .1, .02, -e.f, 1.8, 1, 0, .05, .03, .1, .5); G.hex(F.glow[0], e.x, .03, -e.f, 3.4, 2.6, 0, c, 1, .25 + .5 * Math.max(0, 1 + e.up / CFG.bes.liegt), 1); S.put(a[b], e.x, 0, -e.f, BES); continue }
+        if (e.up < 1 && !e.mal) { const a = e.up < 0 ? E[X + '-die'] : (E[X + '-auf'] ?? E[X + '-run']), b = e.up < 0 ? Math.min(a.length - 1, Math.floor((e.up + CFG.bes.liegt) * 13)) : Math.min(a.length - 1, Math.floor(e.up * a.length)); G.put(sh, e.x + .1, .02, -e.f, 1.8, 1, 0, .05, .03, .1, .5); G.hex(F.glow[0], e.x, .03, -e.f, 3.4, 2.6, 0, c, 1, .25 + .5 * Math.max(0, 1 + e.up / CFG.bes.liegt), 1); S.put(a[b], e.x, 0, -e.f, BES); continue }
       }
       if (e.up <= 0) { if (d < 34) G.hex(F.glow[0], e.x, .03, -e.f, 1.7, 1.3, 0, 0x5dff9a, 1, .2 + Math.sin(t * 5 + e.phase) * .08, 1); continue }
       if (e.kind === 'bes' && wo === 'damm') { // Trommler: Bild und Takt laufen genau zusammen, das Fell federt bei jedem Schlag
-        const a = E['x-run'], q = g.time / CFG.bes.schlag, st = Math.max(0, 1 - (q % 1) * 5), f = e.flash; G.put(sh, e.x + .14, .02, -e.f, 2.4, 1.5, 0, .05, .03, .1, .58); S.put(a[Math.floor(q / 2 % 1 * a.length)], e.x, 1.05, -e.f + .9 - f * .12, BES * 1.12 * (1 + st * .1 + f * .1), BES * 1.12 * (1 - st * .1 - f * .08), Math.sin(e.phase * 9) * f * .15, 1, 1, 1, 1, 0, f * .28); if (e.hp < e.max) { const w = 1.5; S.hex(F.white[0], e.x, 3.9, -e.f, w + .14, .28, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.9, -e.f, w * e.hp / e.max, .16, 0, 0xffb02e, 1, 1, 0, 2.01) }
+        const a = E[X + '-run'], q = g.time / CFG.bes.schlag, st = Math.max(0, 1 - (q % 1) * 5), f = e.flash; G.put(sh, e.x + .14, .02, -e.f, 2.4, 1.5, 0, .05, .03, .1, .58); S.put(a[Math.floor(q / 2 % 1 * a.length)], e.x, 1.05, -e.f + .9 - f * .12, BES * 1.12 * (1 + st * .1 + f * .1), BES * 1.12 * (1 - st * .1 - f * .08), Math.sin(e.phase * 9) * f * .15, 1, 1, 1, 1, 0, f * .28); if (e.hp < e.max) { const w = 1.5; S.hex(F.white[0], e.x, 3.9, -e.f, w + .14, .28, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.9, -e.f, w * e.hp / e.max, .16, 0, 0xffb02e, 1, 1, 0, 2.01) }
         continue
       }
-      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, hops = e.mut && wo === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
-      G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(a[Math.floor((t * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, hops, z, s, s * (1 - e.flash * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * e.flash * .2, b, b, b, 1, 0, e.flash * (gu ? .16 : .8))
-      if (e.mut && e.kind !== 'bes') G.hex(F.glow[0], e.x, .032, z, 1.5, 1.1, 0, BESFARBE[wo], 1, .55, 1)
+      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : e.kind === 'bes' ? X : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : !!E[n + '-hit'] && e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, eis = e.held > .15 && g.time < g.starr, hops = e.mut === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
+      G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(a[Math.floor(((eis ? 0 : t) * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, hops, z, s, s * (1 - e.flash * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * e.flash * .2, eis ? b * .62 : b, eis ? b * .95 : b, eis ? b * 1.5 : b, 1, 0, e.flash * (gu ? .16 : .8))
+      if (e.mut && e.kind !== 'bes') G.hex(F.glow[0], e.x, .032, z, 1.5, 1.1, 0, BESFARBE[e.mut], 1, .55, 1)
       if (br && !gu && e.hp < e.max) { const w = 1.7; S.hex(F.white[0], e.x, 3.1, z, w + .14, .3, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.1, z, w * e.hp / e.max, .17, 0, 0xff3b4e, 1, 1, 0, 2.01) }
     }
     for (const r of this.rags) if (r.on) {
       r.t += dt; if (r.t > 1.7 || r.z > -g.dist + 9) { r.on = false; continue }
       r.vy -= 23 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rot += r.vr * dt; if (r.y < .02 && r.vy < 0) { r.y = .02; r.vy *= -.28; r.vx *= .45; r.vz *= .45; r.vr = 0; r.rot *= .4 }
-      const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind === 'x' ? BES * (this.place === 'damm' ? 1.12 : 1) : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
+      const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind[0] === 'x' ? BES * (this.place === 'damm' || r.kind === 'x_damm' ? 1.12 : 1) : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
@@ -366,6 +368,15 @@ export class View {
     this.G.put(F.soft[0], a.x + .35, .02, z, 4.4, 3, 0, .05, .03, .1, .7); this.G.hex(F.glow[0], a.x, .03, z, 8, 6, 0, 0x5fd0ff, 1, .45 + .4 * (1 - auf), 1); this.S.put(f[i], a.x + (auf < 1 ? Math.sin(t * 60) * .05 * (1 - auf) : 0), h, z, s * (1 - atem), s * (1 + atem) * (.72 + .28 * Math.min(1, auf * 1.6)), 0, 1.04, 1.06, 1.08, 1, 0, Math.max(0, .55 - a.t), 0, .3)
     if (geht && Math.sin(t * 1.25 * 12.56) > .93) this.fx.dust(a.x, z, 2, 3, .7); if (Math.random() < .12) this.fx.embers(a.x + rand(-1, 1), rand(1, 3), z, 1, .3, 0x9fe8ff)
   }
+  /** Bier, Horn und Balliste, solange man sie hat. Und fliegende Bolzen */
+  bolzen: { x: number; f: number; tx: number; t: number }[] = []
+  private drawBeute(g: Game, dt: number) {
+    const F = frames, S = this.S, G = this.G, t = this.time
+    if (g.bier > 0) { const k = Math.min(1, g.bier / 2), q = .75 + Math.sin(t * 9) * .25; G.hex(F.glow[0], g.mx, .03, -g.dist, (g.rx + 2.6) * 2.4, (g.rz + g.rb + 4) * 1.5, 0, 0xffb52e, 1, .7 * k * q, 1); if (Math.random() < .5) this.fx.embers(g.mx + rand(-g.rx, g.rx), rand(.6, 1.8), -(g.dist + rand(-g.rb, g.rz)), 1, .5, Math.random() < .4 ? 0xfff6e2 : 0xffb52e) }
+    if (g.horn > 0) S.put(F.horn[0], g.x + 1.1, 3.4 + Math.sin(t * 4) * .1, -(g.dist + g.rz * .35), .34, undefined, Math.sin(t * 3) * .12, 1.1, 1.1, 1.1, 1, 0, 0, 0, 2.6)
+    const b = g.balliste; if (b && g.phase !== 'win') { const x = g.ballisteX, z = -(g.dist + g.rz * .25), zu = b.cd < .7, r = b.schuss < .18 ? (1 - b.schuss / .18) * .35 : 0, h = g.speed > 1 ? Math.abs(Math.sin(t * 11)) * .05 : 0; G.put(F.soft[0], x + .25, .02, z, 3.2, 2.6, 0, .05, .02, .08, .6); S.put(F.balliste[zu ? 0 : 1], x, .75 + h, z + r, .84, undefined, 0, 1.1, 1.08, 1.05, 1, 0, 0, 0, .8) }
+    for (const q of this.bolzen) if ((q.t += dt) < .55) { const d = q.t * 62, k = Math.min(1, d / 10), x = q.x + (q.tx - q.x) * k, z = -(q.f + d), rot = d < 10 ? Math.atan2(q.x - q.tx, 10) : 0; S.hex(F.glow[0], x, .9, z + 1.8, .7, 5, rot, 0xbfeaff, 1, .5, 1, 1.4); S.put(F.bolzen[0], x, .9, z, 1.05, undefined, rot, 1.15, 1.12, 1.1, 1, 0, .1, 0, 1.5) }
+  }
   private drawCart(g: Game) {
     const c = g.cart!, F = frames, t = this.time, f = g.dist + g.rz + 1.1, z = -f, w = 2.2, k = c.hp / c.max; this.G.put(F.soft[0], g.x + .2, .02, z, 3.4, 2.2, 0, .05, .02, .08, .6)
     for (const [dx, dz] of [[-.55, 0], [.55, 0], [0, .5]]) this.S.put(F.bomb[0], g.x + dx, .1 + Math.abs(Math.sin(t * 9 + dx)) * .07, z + dz, .74, .74, Math.sin(t * 8 + dx) * .03, 1.08, 1.05, 1.05, 1, 0, 0, 0, .2)
@@ -386,7 +397,7 @@ export class View {
     else S.text(panelText(p), x, 1.22, z, (w < 3 ? 1.15 : 1.75) * (1 + b * .28) * (near === 1 ? 1 : 1.12), p.value < 0 && p.def.op === 'add' ? 0xffe6e6 : gold ? 0xffe27a : white); if (gold) { S.hex(F.rays[0], x, 1.2, z, 5, 5, t * .8, 0xffc040, 1, .5, 1, .8); if (Math.random() < .25) this.fx.embers(x + rand(-w / 2, w / 2), .6, z, 1, .4, 0xffd060) }
   }
   private barrel(h: Thing) {
-    if (h.look === 'eis' || h.look === 'truhe') return this.prize(h); if (h.look === 'kaefig') return this.cage(h)
+    if (h.look === 'eis' || h.look === 'truhe') return this.prize(h); if (h.look === 'kaefig') return this.cage(h); if (h.look) return this.beute(h)
     const S = this.S, G = this.G, F = frames, t = this.time, z = -h.f, s = .98 * (1 + h.bump * .1), sq = .98 * (1 - h.bump * .13), rot = Math.sin(t * 60) * h.bump * .06; G.put(F.soft[0], h.x + .35, .02, z - .1, 2.6, 1.9, 0, .08, .03, .12, .55)
     if (h.bomb) {
       const q = .5 + Math.sin(t * 7) * .5, R = CFG.bomb.radius * 2, k = h.fuse >= 0 ? 1.22 : 1; G.hex(F.rim[0], h.x, .03, z, R, R, t * .4, 0xff5a1a, 1.2, .35 + q * .3, .7); G.hex(F.glow[0], h.x, .03, z, 5, 5, 0, 0xff4a1a, 1, .35 + q * .3, 1)
@@ -397,6 +408,12 @@ export class View {
       if (men) for (const i of [-1, 1]) { const a = F[SPRITE[this.squad[(i + 1) / 2 % this.squad.length | 0]] + '-cheer']; S.put(a[Math.floor((t * .8 + i * .2 + 1) * a.length) % a.length], h.x + i * .34, y, z, .5, .5, 0, 1.1, 1.1, 1.1, 1, 0, 0, 0, 1.3 + i * .01) } else S.put(F.bow[0], h.x, y + .75, z, .78, undefined, Math.sin(t * 2.5) * .2, 1.2, 1.2, 1.2, 1, 0, 0, 0, 1.3)
     }
     S.text(String(Math.max(1, Math.ceil(h.hp))), h.x, .82, z, (h.f - this.gd > 26 ? 1.3 : 1.05) * (1 + h.bump * .24), white, 1.7)
+  }
+  /** Besondere Beute: Bierfass, Suppenkessel, Kriegshorn, Balliste */
+  private beute(h: Thing) {
+    const S = this.S, F = frames, t = this.time, z = -h.f, [n, y, s, c] = BEUTE[h.look], j = Math.sin(t * 60) * h.bump * .05, sq = 1 - h.bump * .07; this.G.put(F.soft[0], h.x + .3, .02, z, 3.4, 2.4, 0, .05, .02, .08, .6); this.G.hex(F.glow[0], h.x, .03, z, 6.4, 6.4, 0, c, 1, .75 + Math.sin(t * 4) * .15, 1); S.hex(F.rays[0], h.x, 1.6, z, 5, 5, t * .6, c, 1, .45, 1, -.4)
+    S.put(F[n][0], h.x + j, y * s, z, s * (2 - sq), s * sq, 0, 1.08, 1.08, 1.08, 1, 0, h.bump * .22, 0, .4); if (n === 'kessel' && Math.random() < .2) this.fx.smoke(h.x + rand(-.4, .4), 2.4, z, 1, .8, 0xfff0d8, .5, 1.3, .35); if (n === 'horn') S.hex(F.star[1], h.x + .9, 2.3, z, .7 + Math.sin(t * 5) * .2, .7 + Math.sin(t * 5) * .2, t, 0xfff2c0, 1, .8, 1, 1.4)
+    S.text(String(Math.max(1, Math.ceil(h.hp))), h.x, 3.1, z, (h.f - this.gd > 26 ? 1.35 : 1.1) * (1 + h.bump * .24), white, 2)
   }
   private cage(h: Thing) {
     const S = this.S, F = frames, t = this.time, z = -h.f, q = 1 + h.bump * .05; this.G.put(F.soft[0], h.x + .3, .02, z, 3.2, 2.2, 0, .05, .02, .08, .6); this.G.hex(F.glow[0], h.x, .03, z, 5.4, 5.4, 0, 0x4adcff, 1, .5, 1)
@@ -415,9 +432,27 @@ export class View {
     if (h.type === 'log') {
       const f = F.log, k = h.w / 4.4; G.hex(F.white[0], h.x, .02, z + 7.5, h.w, 13, 0, 0xff2038, 1, d < 44 ? .15 + Math.sin(t * 12) * .06 : 0); G.put(F.soft[0], h.x + .3, .025, z - .1, h.w * 1.25, 2.4, 0, .05, .02, .08, .7)
       S.put(f[((Math.floor(-h.f * 2.4) % f.length) + f.length) % f.length], h.x, .75 + Math.abs(Math.sin(h.f * 1.4)) * .1, z + .5, k, 1.1, 0, 1.1, 1.08, 1.05, 1, 0, 0, 0, 1.2); if (h.roll && d < 40 && Math.random() < .5) this.fx.dust(h.x + rand(-h.w / 2, h.w / 2), z - .6, 1, 2, .8)
-    } else if (h.type === 'pit') {
-      const l = h.amp, m = z - l / 2, long = l > 8, rim = this.place === 'friedhof' ? 0x74788a : 0x5a4030; G.hex(F.white[0], h.x, .016, m, h.w + .36, l + .36, 0, rim, 1, 1); for (let q = 0, n = Math.ceil(l / 4); q < n; q++) G.hex(F.white[0], h.x, .018, z - (q + .5) * l / n, h.w, l / n + (n > 1 ? .7 : 0), 0, 0x050409, 1, 1); G.hex(F.white[0], h.x, .02, z - l + .42, h.w, .84, 0, 0x33313d, 1, 1); G.hex(F.white[0], h.x, .021, z - l + .75, h.w, .2, 0, 0x55566a, 1, 1)
+    } else if (h.type === 'pit' || (h.type === 'platte' && h.bomb)) {
+      const l = h.amp, m = z - l / 2, long = l > 8, rim = this.place === 'friedhof' || this.place === 'verlies' ? 0x74788a : 0x5a4030; G.hex(F.white[0], h.x, .016, m, h.w + .36, l + .36, 0, rim, 1, 1); for (let q = 0, n = Math.ceil(l / 4); q < n; q++) G.hex(F.white[0], h.x, .018, z - (q + .5) * l / n, h.w, l / n + (n > 1 ? .7 : 0), 0, 0x050409, 1, 1); G.hex(F.white[0], h.x, .02, z - l + .42, h.w, .84, 0, 0x33313d, 1, 1); G.hex(F.white[0], h.x, .021, z - l + .75, h.w, .2, 0, 0x55566a, 1, 1)
       if (long) { const s = Math.sign(h.x); G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .021, m, .6, l, 0, 0x2b2a36, 1, 1); G.hex(F.white[0], h.x + s * (h.w / 2 - .1), .022, m, .2, l, 0, 0x4d4e5e, 1, 1); for (let q = 1; q < l; q += 1.6) G.hex(F.white[0], h.x + s * (h.w / 2 - .3), .023, z - q, .6, .07, 0, 0x08060c, 1, 1) } else G.hex(F.glow[0], h.x, .03, m, h.w * 1.5, l * 1.5, 0, 0x2fd08a, 1, .3 + Math.sin(t * 2.5 + h.x) * .08, 1); if (Math.random() < .06 && d < 45) this.fx.smoke(h.x + rand(-1, 1), .2, z - rand(0, Math.min(l, 40)), 1, 1.2, 0x7fc9ae, .6, .9, .28)
+    } else if (h.type === 'platte') { // hält erst, reißt dann und glüht kurz vor dem Bruch
+      const k = h.fuse < 0 ? 0 : 1 - h.fuse / Math.max(.1, h.max), i = k <= 0 ? 0 : k < .5 ? 1 : 2, m = z - h.amp / 2, w = k > .4 ? Math.sin(t * 70) * .05 * k : 0, d2 = .6 - k * .1; G.hex(F.white[0], h.x, .017, m, h.w + .1, h.amp + .1, 0, 0x0d0a12, 1, 1); G.put(F.platte[i], h.x + w, .02, m, h.w / 4.02, h.amp / 4.02, 0, d2, d2 * .94, d2 * .9, 1); if (k > 0) { G.hex(F.glow[0], h.x, .03, m, h.w * 1.5, h.amp * 1.5, 0, 0xff4a1a, 1, .25 + k * .75, 1); if (Math.random() < .4) this.fx.dust(h.x + rand(-h.w / 2, h.w / 2), m + rand(-h.amp / 2, h.amp / 2), 1, 1.4, .5) } else G.hex(F.glow[0], h.x, .025, m, h.w * 1.3, h.amp * 1.3, 0, 0xffa060, 1, .16 + Math.sin(t * 3 + h.f) * .06, 1)
+    } else if (h.type === 'gitter') {
+      const k = gitterZu(h, g.time), warn = gitterWarn(h, g.time), o = 2.7 * (1 - k * k) + (warn ? Math.sin(t * 60) * .06 : 0), zu = k > .5; G.hex(F.white[0], h.x, .02, z, h.w, 1.3, 0, zu || warn ? 0xff2a10 : 0x1c1016, 1, zu ? .45 : warn ? .3 + Math.sin(t * 40) * .15 : .4); G.put(F.soft[0], h.x + .2, .022, z, h.w * 1.2, 1.8, 0, .05, .02, .08, .35 + .35 * k)
+      for (const s of [-1, 1]) S.put(F.post[0], h.x + s * h.w / 2, 0, z, .95, 1.35, 0, .95, .95, 1, 1, 0, 0, 0, .7); S.put(F.gitter[0], h.x, 1.15 + o, z, h.w / 3.15, 1.02, 0, 1.12, 1.1, 1.1, 1, 0, warn ? .18 : 0, 0, .6); S.hex(F.beamwood[0], h.x, 3.75, z, h.w + .5, .42, 0, 0xc8c0d8, 1, 1, 0, .75)
+    } else if (h.type === 'axt') { // hängt am Querbalken, der Schatten zeigt genau, wo sie unten ist
+      const L = 4.4, dx = h.x - h.cx, a = Math.asin(Math.max(-.92, Math.min(.92, dx / L))), y0 = .9 + .7071 * L, zp = z - .7071 * L, w = h.amp * 2 + 2.2; G.hex(F.white[0], h.cx, .018, z, Math.min(10.2, w), 1.1, 0, 0xff2038, 1, .2 + Math.sin(t * 5) * .05); G.put(F.soft[0], h.x, .024, z, 3.4, 1.8, 0, .05, .02, .08, .85); G.hex(F.glow[0], h.x, .025, z, 4.4, 3, 0, 0xff3a2a, 1, .55, 1)
+      for (const s of [-5.3, 5.3]) S.put(F.post[0], s, 0, z, 1.05, 2.1, 0, .9, .9, .95, 1, 0, 0, 0, .3); S.hex(F.beamwood[0], 0, y0, zp, 11, .4, 0, 0xb8a8b8, 1, .95, 0, 3); S.put(F.axt[0], h.cx, y0, zp, L / 3.5, undefined, a, 1.12, 1.1, 1.12, 1, 0, 0, 0, 4.4); if (Math.abs(Math.cos(g.time * h.sp + h.ph)) > .8 && d < 40) S.hex(F.slash[0], h.x - Math.sign(Math.cos(g.time * h.sp + h.ph)) * .5, .9, z, 2.6, 1.1, Math.PI / 2 * Math.sign(Math.cos(g.time * h.sp + h.ph)), 0xdff2ff, 1, .3, .6, 1.4)
+    } else if (h.type === 'bruecke' || (h.type === 'wall' && h.look === 'bruecke')) {
+      const l = CFG.bruecke.len, z0 = h.type === 'wall' ? z + l : z, m = z0 - l / 2, oben = h.type === 'wall' || (h.bomb && h.max > 0), k = oben ? Math.min(1, (g.time - (h.nah ?? 0)) / .45) : 0, knapp = !h.bomb && h.fuse >= 0 && h.fuse < 1.6, w = knapp ? Math.sin(t * 55) * .06 : 0
+      G.hex(F.white[0], 0, .012, m, 13, l + .7, 0, 0x4a4552, 1, 1); G.hex(F.white[0], 0, .014, m, 13, l, 0, 0x0c1c30, 1, 1); for (let i = 0; i < 7; i++) G.hex(F.ring[0], (i * 2.7 + t * .5) % 12 - 6, .016, z0 - 1 - (i * 3.7) % (l - 2), 2.4, .8, 0, 0x4f86b8, 1, .35 + Math.sin(t * 2 + i) * .15, .5)
+      if (k < 1) G.put(F.bruecke[0], w, .03, m - (k * l) / 2, 1.92, l / 5 * (1 - k), 0, 1.02, 1, .98, 1); if (knapp) G.hex(F.glow[0], 0, .035, m, 13, l * 1.5, 0, 0xff3a1a, 1, .5 + Math.sin(t * 20) * .3, 1)
+      if (k > 0) { const q = h.type === 'wall' ? h.bump : 0; S.put(F.bruecke[1], Math.sin(t * 60) * q * .04, 1.6 * k, z0 - l, 1.94, 1.25 * k, 0, 1.05, 1, .98, 1, 0, q * .16, 0, .5) }
+      for (const s of [-5.1, 5.1]) { S.put(F.post[0], s, 0, z0 - l, 1.2, 1.9, 0, .95, .95, 1, 1, 0, 0, 0, .8); if (k < 1 && !(h.bomb && !h.max)) for (let i = 1; i < 6; i++) S.hex(F.beamwood[0], s * .98, 3.4 * (1 - i / 6), z0 - l + i * l / 7 * (1 - k), .16, .6, .5, 0x8d8a9c, 1, 1, 0, .8) }
+      if (h.type === 'wall') S.text(String(Math.max(1, Math.ceil(h.hp))), 0, 2, z, 1.8 * (1 + h.bump * .12), white, 1.8); else if (!h.bomb && h.fuse >= 0) S.text(String(Math.ceil(h.fuse)), 0, 3.6, z0 - l, h.fuse < 2 ? 2.3 : 1.7, h.fuse < 2 ? 0xff8a6a : white, 2)
+    } else if (h.type === 'reiter') {
+      const ziel = h.sp > 0, k = ziel ? 1 - h.sp / CFG.reiter.warn : 1; if (!h.bomb) return; if (d > -6) { G.hex(F.white[0], h.x, .022, -(g.dist + 20), h.w, 56, 0, 0xff1838, 1, ziel ? .12 + .14 * k + Math.sin(t * 16) * .06 : .2); for (const s of [-1, 1]) G.hex(F.white[0], h.x + s * h.w / 2, .024, -(g.dist + 20), .1, 56, 0, 0xff6a5a, 1, .8); for (let i = 0; i < 7; i++) G.hex(F.up[0], h.x, .026, -(g.dist + ((40 - i * 7 - t * 16) % 49 + 49) % 49 - 5), 1.4, 1.4, Math.PI, 0xffd0c0, 1, ziel && h.sp > .45 ? .35 : .8) }
+      const f = F.reiter, i = ziel ? 0 : Math.floor(t * 15) % f.length, y = 1.6 * 1.45 + (ziel ? Math.abs(Math.sin(t * 7)) * .2 : 0); G.put(F.soft[0], h.x + .3, .027, z, 4.6, 4, 0, .04, .02, .06, .75); S.put(f[i], h.x, y, z, 1.45, undefined, 0, 1.12, 1.08, 1.1, 1, 0, 0, 0, 1.6); if (!ziel && Math.random() < .9) this.fx.dust(h.x + rand(-.8, .8), z - 1.4, 2, 3, 1)
     } else if (h.type === 'wall') {
       G.put(F.soft[0], .3, .02, z - .3, 32, 3, 0, .05, .02, .08, .7); for (let i = -4; i < 8; i++) S.put(F.fence[0], (i - 1.5) * 2.65, 0, z - Math.max(0, Math.abs((i - 1.5) * 2.65) - 5) * .12, .62, 1.7 * (1 - h.bump * .03), Math.sin(t * 60 + i) * h.bump * .012, 1, .96, .96, 1, 0, h.bump * .16); for (const s of [-1, 1]) { const ff = F.fire, k = (t * 1.6 + s * .3 + 1) % 1; S.put(ff[Math.floor(k * ff.length * .7)], s * 5, 3.6 + k * .4, z, .3, .42, 0, 1.1, 1.1, 1, 1, .15, 0, 0, 1); S.hex(F.glow[0], s * 5, 3.6, z, 3.6, 3.6, 0, 0xff8a2a, 1, .7, 1, .9) } S.text(String(Math.max(1, Math.ceil(h.hp))), 0, 2, z, 1.8 * (1 + h.bump * .12), white, 1.8)
     } else if (h.type === 'fork') {
@@ -439,9 +474,9 @@ export class View {
     }
   }
   private pickup(p: Pickup, g: Game) {
-    const S = this.S, F = frames, t = this.time, { hover, fly } = CFG.pickup, a = Math.min(1, p.t / .16), k = Math.max(0, (p.t - hover) / fly), e = k * k, men = 'troops' in p.reward, x = p.x + (g.x - p.x) * e, y = 1.2 + 2 * (1 - (1 - a) ** 2) - e * 1.8, z = -(p.f + (g.dist - p.f) * e), s = (.6 + a * .7 + Math.sin(Math.min(1, p.t / .25) * Math.PI) * .5) * (1 - e * .45), c = men ? 0x6fe8ff : 0xffc040
+    const S = this.S, F = frames, t = this.time, { hover, fly } = CFG.pickup, a = Math.min(1, p.t / .16), k = Math.max(0, (p.t - hover) / fly), e = k * k, men = 'troops' in p.reward, was = Object.keys(p.reward)[0], bild = BEUTE[was], x = p.x + (g.x - p.x) * e, y = 1.2 + 2 * (1 - (1 - a) ** 2) - e * 1.8, z = -(p.f + (g.dist - p.f) * e), s = (.6 + a * .7 + Math.sin(Math.min(1, p.t / .25) * Math.PI) * .5) * (1 - e * .45), c = men ? 0x6fe8ff : bild ? bild[3] : 0xffc040
     S.hex(F.rays[0], x, y, z, 5.4 * s, 5.4 * s, t * 1.1, c, .9, .7, 1, 2); S.hex(F.rays[0], x, y, z, 3.4 * s, 3.4 * s, -t * 1.7, c, 1, .4, 1, 2); S.hex(F.glow[0], x, y, z, 3.4 * s, 3.4 * s, 0, c, .8, .6, 1, 2)
-    if (men) for (const i of [-1, 1]) { const f = F[SPRITE[this.squad[(i + 1) / 2 % this.squad.length | 0]] + '-cheer']; S.put(f[Math.floor((t * 1.3 + i * .2 + 1) * f.length) % f.length], x + i * .5 * s, y - .8 * s, z, .72 * s, undefined, 0, 1.15, 1.15, 1.15, 1, 0, Math.max(0, .8 - p.t * 5), 0, 2.2) } else S.put(F.bow[0], x, y, z, 1.25 * s, undefined, Math.sin(t * 6) * .3, 1.25, 1.25, 1.25, 1, 0, Math.max(0, .8 - p.t * 5), 0, 2.2)
+    if (men) for (const i of [-1, 1]) { const f = F[SPRITE[this.squad[(i + 1) / 2 % this.squad.length | 0]] + '-cheer']; S.put(f[Math.floor((t * 1.3 + i * .2 + 1) * f.length) % f.length], x + i * .5 * s, y - .8 * s, z, .72 * s, undefined, 0, 1.15, 1.15, 1.15, 1, 0, Math.max(0, .8 - p.t * 5), 0, 2.2) } else if (bild) S.put(F[bild[0]][0], x, y, z, .62 * s, undefined, Math.sin(t * 6) * .15, 1.15, 1.15, 1.15, 1, 0, Math.max(0, .8 - p.t * 5), 0, 2.2); else S.put(F.bow[0], x, y, z, 1.25 * s, undefined, Math.sin(t * 6) * .3, 1.25, 1.25, 1.25, 1, 0, Math.max(0, .8 - p.t * 5), 0, 2.2)
     if (e > 0) this.fx.embers(x, y - .4, z, 1, .3, c)
   }
   private lanterns(g: Game) { // flackerndes Licht an den Laternen

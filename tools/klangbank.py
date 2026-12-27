@@ -112,3 +112,10 @@ mix('plopp0', L('~pop', 0, 0, .8, hi=3000, dur=.25, fade=.1), dur=.25, drive=1, 
 print(sum(os.path.getsize(f) for f in glob.glob(OUT + '/*.mp3')) // 1024, 'KB', len(glob.glob(OUT + '/*.mp3')))
 # Trommler: echte große Trommel und Rahmentrommel (VCSL, CC0), Schlag links und rechts. Dateien vorher als ~gross_1, ~rahmen_1 ... ablegen
 for i in (0, 1): mix(f'trommel{i}', L(f'~rahmen_{i}', 0, dur=.55, fade=.3), L(f'~gross_{i}', -3, dur=.6, fade=.35), L(f'~tom_{i}', -5, dur=.4, fade=.2), drive=1.8, lo=60)
+# Späte Sachen: Kriegshorn (Waldhorn aus VSCO 2), Hufe (Tritte in Erde und tiefe Trommel), Anstoßen (Gläser, Holz)
+mix('horn0', L('~hornD', 0, dur=1.9, fade=.6, attack=.08), L('~hornG', -8, dur=1.9, fade=.6, attack=.08), drive=1.4, lo=70)
+hufe = []
+for k in range(5):
+    for j, (d, e) in enumerate(((0, -5), (.1, -3), (.19, 0))): hufe += [L(f'land in dirt {(k * 3 + j) % 4 + 1}', e, at=k * .42 + d, speed=.6 + .05 * j, lo=60, hi=1400, dur=.26, fade=.16), L(f'~tom_{j % 2}', e - 3, at=k * .42 + d, speed=1.1, dur=.14, fade=.1, hi=900)]
+mix('hufe0', *hufe, drive=2, lo=55)
+mix('prost0', L('glass clink 3', 0, speed=.72, dur=.5, fade=.3), L('glass clink 5', -4, at=.03, speed=.62, dur=.5, fade=.3), L('~huf_1', -6, speed=.7, dur=.12), drive=1.3, lo=120)

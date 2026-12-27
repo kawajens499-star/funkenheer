@@ -4,10 +4,13 @@
 import type { EnemyKind, PanelDef, Wave } from './config.ts'
 import { banner, barrel, bomb, foes, hp, pack, pair, pump, type Ctx } from './gen.ts'
 import { bahnen } from './hand.ts'
+import type { Bau } from './level/bau.ts'
+import { MUEHLE } from './level/muehle.ts'
+import { FRIEDHOF } from './level/friedhof.ts'
+import { BERGWERK } from './level/bergwerk.ts'
+import { VERLIES } from './level/verlies.ts'
+import { BURG } from './level/burg.ts'
 
-/** g = Leute danach (weglassen: hier gibt es nichts zu holen), d = Druck */
-export interface Stufe { k: string; g?: number; d: number; s?: number; run: (c: Ctx, a: number, s: number) => number }
-export interface Bau { start: number; at?: number; stufen: Stufe[]; ende?: (c: Ctx) => Wave[][] }
 const add = (n: number): PanelDef => ({ op: 'add', n: Math.round(n) }), mal = (n: number): PanelDef => ({ op: 'mul', n })
 const rot = (c: Ctx, teil: number) => add(-Math.max(2, c.E * teil))
 /** Tor aus beliebigen Feldern: [Inhalt, links, rechts] */
@@ -21,6 +24,7 @@ const beschuss = (c: Ctx, at: number, len: number, every: number) => c.ev.push({
 const welle = (c: Ctx, sec: number, x = 0, width = 9, kind: EnemyKind = 'grunt'): Wave => ({ kind, n: Math.max(1, Math.min(200, foes(c, sec))), x, width })
 
 export const STUFEN: Record<number, Bau> = {
+  ...Object.fromEntries([...MUEHLE, ...FRIEDHOF, ...BERGWERK, ...VERLIES, ...BURG]),
   // ── 1 Der Aufbruch ── neu: Fahnen, Plus-Tor, Fußvolk
   1: { start: 1, stufen: [
     { k: 'fahnen', g: 5, d: .6, run: (c, a, s) => { banner(c, a, 2.4 * s, 2, 2); banner(c, a + 14, -2.4 * s, 3, 3); return 34 } },

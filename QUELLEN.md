@@ -11,6 +11,8 @@ Alle CC0 (gemeinfrei, auch kommerziell) von OpenGameArt, bezogen über die Samml
 Schriften: Paytone One (Vernon Adams) und Rammetto One (Vernon Adams), beide SIL Open Font License, auf die benötigten Zeichen gekürzt und im Spiel als "Schrift" und "Logo" eingebunden. Grafik-Bibliothek: three.js (MIT).
 - Pfeifen der fallenden Felsbrocken: Okarina aus der "Versilian Community Sample Library" (github.com/sgossner/VCSL), CC0
 - Trommel des Trommlers: Rahmentrommel, große Trommel und Tom aus derselben Sammlung (VCSL), CC0
+- Kriegshorn: Waldhorn aus "VSCO 2 Community Edition" (github.com/sgossner/VSCO-2-CE), CC0
+- Hufe des Sturmreiters: Tritte in Erde (FilmCow) über der tiefen Trommel aus VCSL. Anstoßen beim Bierfass: Gläser (FilmCow) und Holzblock (VCSL, CC0)
 
 ## Figuren und Umgebung
 Grundmodelle und Animationen: KayKit von Kay Lousberg (www.kaylousberg.com), CC0 (frei, auch kommerziell): Adventurers, Skeletons, Medieval Hexagon, Halloween Bits.

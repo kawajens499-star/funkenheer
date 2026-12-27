@@ -5,7 +5,8 @@
 
 export type TroopId = 'bow' | 'sword' | 'knight' | 'mage'
 export type EnemyKind = 'grunt' | 'brute' | 'shield' | 'runner' | 'shaman' | 'guard' | 'spear' | 'bes' // bes = der besondere Gegner des Ortes
-export type Reward = { troops: number } | { weapon: number } | { ally: 1 }
+/** bier = Sekunden doppelt so schnell schießen, suppe = Anteil der zuletzt Gefallenen, der wieder aufsteht, horn = Sekunden, die die nächste Horde erstarrt, balliste = rollt mit und schießt */
+export type Reward = { troops: number } | { weapon: number } | { ally: 1 } | { bier: number } | { suppe: number } | { horn: number } | { balliste: 1 }
 export type PanelDef =
   | { op: 'add'; n: number; hits?: number; max?: number } // hits = Schaden pro +1, max = Obergrenze
   | { op: 'mul'; n: number }
@@ -14,7 +15,7 @@ export type LevelEvent = { e?: number } & ( // e = geplante Armeegröße an dies
   | { at: number; type: 'gates'; panels: { def: PanelDef; x0: number; x1: number }[]; slide?: number } // slide = Meter, die das Tor hin und her fährt
   | { at: number; type: 'barrel'; x: number; hp: number; reward: Reward }
   | { at: number; type: 'bomb'; x: number; hp: number; roll?: number } // explodiert und reißt Gegner und andere Fässer mit
-  | { at: number; type: 'pack'; e?: number; kind: EnemyKind; n: number; x?: number; width?: number; rise?: boolean; hp?: number } // rise = steigt erst kurz vor der Armee aus dem Boden
+  | { at: number; type: 'pack'; e?: number; kind: EnemyKind; n: number; x?: number; width?: number; rise?: boolean; hp?: number; art?: PlaceId } // art = besonderer Gegner eines anderen Ortes; rise = steigt erst kurz vor der Armee aus dem Boden
   | { at: number; type: 'banners'; x: number; n: number; count: number; gap: number } // Sammelspur
   | { at: number; type: 'saw'; x: number; amp: number; speed: number; ph: number }     // Sägeblatt fährt quer
   | { at: number; type: 'rock'; x: number; roll: number }                             // Felsbrocken rollt entgegen
@@ -28,13 +29,18 @@ export type LevelEvent = { e?: number } & ( // e = geplante Armeegröße an dies
   | { at: number; type: 'hold'; e?: number; dur: number; prize: { x: number; hp: number; half: number; reward: Reward; look: 'eis' | 'truhe' }; waves: HoldWave[] } // Armee hält an, drei Bahnen: abwehren oder am Brocken arbeiten
   | { at: number; type: 'cage'; x: number; hp: number; troops: number }                // Käfig mit Gefangenen: aufschießen
   | { at: number; type: 'siege'; len: number; every: number }                          // Katapultbeschuss über eine Strecke
+  | { at: number; type: 'gitter'; x: number; w: number; per: number; ph: number }      // Fallgitter: im Takt offen und zu
+  | { at: number; type: 'axt'; x: number; amp: number; speed: number; ph: number }     // Pendelaxt schwingt quer über den Weg
+  | { at: number; type: 'platte'; x: number; w: number; len: number }                 // Bodenplatte: bricht, wenn man zu lange darauf steht
+  | { at: number; type: 'bruecke'; sec: number; hp: number }                          // Zugbrücke: klappt nach sec Sekunden hoch, dann muss man die Ketten zerschießen
+  | { at: number; type: 'reiter' }                                                    // Sturmreiter: nimmt die Bahn, auf der die Armee gerade steht
   | { at: number; type: 'wall'; hp: number; every: number }                            // Mauer quer über den Weg: anhalten und stürmen
   | { at: number; type: 'cart'; hp: number }                                           // Pulverkarren, der heil ankommen soll
   | { at: number; type: 'flee'; len: number; hp: number }                              // der Boss flieht vor der Armee und wirft
   | { at: number; type: 'fence'; x: number; w: number; hp: number }) // Sperre: zerschießen oder umgehen
 export interface HoldWave { t: number; lane: -1 | 0 | 1; kind: EnemyKind; n: number }
 export type EndKind = 'ziel' | 'horde' | 'fort' | 'king' | 'grimm'
-export interface Wave { kind: EnemyKind; n: number; x: number; width: number }
+export interface Wave { kind: EnemyKind; n: number; x: number; width: number; art?: PlaceId }
 export interface EndDef { kind: EndKind; hp: number; e?: number; waves: Wave[][]; name?: string; bild?: string; order?: string[] }
 export type MoodId = 'gold' | 'morgen' | 'mittag' | 'regen' | 'abend' | 'nebel' | 'nacht' | 'glut'
 export type PlaceId = 'damm' | 'dorf' | 'friedhof' | 'mine' | 'verlies' | 'burg'
@@ -108,7 +114,7 @@ export const CFG = {
     ranks: [12, 40],     // ab so vielen Figuren schießen 2 bzw. 3 Reihen abwechselnd (dichter Pfeilregen)
   },
   // Nahkämpfer stürmen auf Gegner los, die näher als "reach" sind. Gegen Fässer und Tore werfen sie Klingenwellen.
-  melee: { wall: 2.6, reach: 11, leash: 14, speed: 12, bladeRange: 14, bladeDmg: 1.15, bossDmg: .62, regen: .2, hold: .15, wear: .4 },
+  melee: { allein: .6, wall: 2.6, reach: 11, leash: 14, speed: 12, bladeRange: 14, bladeDmg: 1.15, bossDmg: .62, regen: .2, hold: .15, wear: .4 },
   weapons: [
     { name: 'Stahl', dmg: 1, pierce: 0 },
     { name: 'Feuerwaffen', dmg: 1.6, pierce: 0 },
@@ -133,6 +139,8 @@ export const CFG = {
   // Hindernisse: share = höchster Anteil der Armee, den eines kosten kann
   saw: { radius: 1.35, share: 0.24 }, rock: { radius: 1.15, share: 0.28, wake: 34 }, fire: { share: 0.2, len: 1.5, duty: 0.5 }, fence: { share: 0.3, perHp: 0.25 },
   log: { share: 0.34, thick: 0.95, wake: 36 }, pit: { share: 0.3, long: 0.55 },
+  // Späte Sachen: Gitter fällt mit kurzem Zittern vorher; Platte hält dauer Sekunden plus je Meter Heerlänge etwas mehr; Brücke meldet sich vor Meter vorher; Reiter zielt warn Sekunden lang und legt sich dann fest
+  gitter: { share: .3, len: 1.3, duty: .5, warn: .16 }, axt: { radius: 1.25, share: .3 }, platte: { dauer: .95, jeMeter: .1, share: .34 }, bruecke: { len: 9, vor: 40, every: 2.4, share: .4 }, reiter: { vor: 62, warn: 1.1, speed: 24, width: 2.3, share: .32 }, balliste: { every: 1.7, dmg: 1.5, width: .95, weit: 32 },
   guard: { every: 2.7, warn: 1.0, smash: 0.42, back: 6, stop: 0.6 },   // smash = Anteil der Armee, wenn er sie erreicht
   chase: { lead: 17, eat: 0.2 },                                       // Vorsprung in Metern, Verlust je Sekunde
   barrel: { radius: 0.95, crashPerHp: 0.3, crashMaxShare: 0.25 },

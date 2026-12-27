@@ -143,6 +143,20 @@ export class Sound {
       case 'hex': this.s('hex', { v: .4, pan, big: true }); break
       case 'bigKill': this.s('kill', { v: .5, rate: .8, big: true }); this.s('troll', { v: .4, rate: 1.2, big: true }); this.s('boom', { v: .3, rate: 1.1, big: true }); break
       case 'fallIn': if (this.gate(k, .3)) this.s('quiek', { v: .3, rate: .9 * r(.15), pan, big: true }); break
+      // ── Späte Sachen ──
+      case 'bier': this.duck(.6, .4); this.s('prost', { v: .6, big: true }); this.s('prost', { v: .4, rate: 1.15, at: .14, big: true }); this.ruf('jubel', .5, 0, .15); this.herbert('mehr', 9, .7); break
+      case 'suppe': this.s('land', { v: .4, big: true }); this.bells([0, 4, 7, 12], .08, .24, .04); this.ruf('jubel', .4, 1, .2); break
+      case 'horn': case 'balliste': this.s('wood', { v: .45, rate: .8, big: true }); this.bells([0, 7, 12], .06, .22, .05); break
+      case 'hornStoss': this.duck(.35, 1.2); this.s('horn', { v: .8, big: true }); break
+      case 'bolzen': this.s('wood', { v: .5, rate: .75 * r(.08), pan, big: true }); this.s('shot', { v: .45, rate: .7, at: .02, pan, big: true }); break
+      case 'gitter': if (this.gate(k, .12)) this.s('clang', { v: .3, rate: .62 * r(.08), pan, big: true }); break
+      case 'axt': if (this.gate(k, .2)) this.s('slash', { v: .5, rate: .7 * r(.1), pan, big: true }); break
+      case 'knirsch': if (this.gate(k, .2)) this.s('crack', { v: .22, rate: 1.25 * r(.1), pan, big: true }); break
+      case 'bricht': if (this.gate(k, .15)) this.s('brocken', { v: .32, rate: .95 * r(.12), pan, big: true }); break
+      case 'bruecke': this.s('wood', { v: .5, rate: .65, big: true }); this.s('clang', { v: .25, rate: .6, at: .15, big: true }); break
+      case 'brueckeZu': this.duck(.5, .3); this.s('slam', { v: .5, big: true }); this.s('wood', { v: .55, rate: .6, big: true }); break
+      case 'reiterIn': this.duck(.6, .6); this.s('hufe', { v: .75, big: true }); break
+      case 'reiter': this.s('slam', { v: .4, rate: 1.1, pan, big: true }); this.s('brocken', { v: .3, pan, big: true }); break
       // ── Boss ──
       case 'bossIn': this.duck(.6, .5); for (let i = 0; i < 4; i++) this.s('slam', { v: .22 + i * .07, rate: 1.15, at: i * .42, big: true }); this.herbert('boss', 3, 1.9); break
       case 'roar': this.duck(.5, .5); this.s('troll', { v: .7, rate: n ? .94 : 1, big: true }); break

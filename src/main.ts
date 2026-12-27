@@ -25,7 +25,7 @@ try { const old = JSON.parse(localStorage.getItem('funkenheer.v2') ?? 'null') ??
   // Ab Version 10 zwölf Runen: verdiente bleiben, die dazwischen kommen nach
   if (save.rv !== 2) { let d = 0; while (save.stars[d]) d++; const R = Object.keys(RUNES) as RuneId[], frueher: Partial<Record<RuneId, number>> = { herz: 3, zugabe: 8, kette: 14, schild: 20, donner: 26, ruf: 33, glut: 41, rausch: 48 }; save.alt = R.filter(r => d >= (frueher[r] ?? 99)); save.neu.push(...R.filter(r => d >= RUNEN_AB[r] && !save.alt.includes(r))); save.rv = 2 }
   // Ab Version 11 kommen Ritter und Magier später. Wer sie schon hatte, behält sie
-  if (!old.tv) { let d = 0; while (save.stars[d]) d++; for (const [k, ab] of [['knight', 5], ['mage', 12]] as [TroopId, number][]) if (d >= ab && !save.frei.includes(k)) save.frei.push(k); if (d > 7 && d < ANZAHL) save.neu.push('bes' + ortVon(d + 1).id); save.tv = 1 }
+  if (!old.tv) { let d = 0; while (save.stars[d]) d++; for (const [k, ab] of [['knight', 5], ['mage', 12]] as [TroopId, number][]) if (d >= ab && !save.frei.includes(k)) save.frei.push(k); save.tv = 1 }
 } catch { /* ohne Speicher spielbar */ }
 const store = () => { try { localStorage.setItem('funkenheer.v2', JSON.stringify(save)) } catch { /* egal */ } }
 fuellen(save.ziele, save.fertig)
@@ -86,7 +86,7 @@ game.emit = (e, x, f, n, ref) => {
     case 'chase': float('Lauf!', 0, f + 9, '#8dffc4', 64); view.shake(.7); flash(.3, '#2fd08a'); buzz([60, 40, 60, 40, 120]); break
     case 'chaseBite': view.shake(.3); flash(.12, '#2fd08a'); buzz(20); break
     case 'chaseEnd': float('Entkommen!', 0, game.dist + 9, '#c8ff8a', 46); break
-    case 'besIn': { const w = game.level.place ?? 'damm'; float(BES[w].name + '!', x, f + 2.5, '#ffd27a', 34); fx.wave(x, -f, 4, 0xffb050, .5, .7); break }
+    case 'besIn': { const w = (ref as { art: PlaceId }).art; float(BES[w].name + '!', x, f + 2.5, '#ffd27a', 34); fx.wave(x, -f, 4, 0xffb050, .5, .7); break }
     case 'kugel': fx.slam(x, -f, .6); fx.decal('crack', x, -f, 3, 0xffffff, .7); view.shake(n > 0 ? .5 : .3); if (n > 0) flash(.15, '#ff2a4a'); buzz(n > 0 ? 40 : 15); break
     case 'wurf': fx.dust(x, -f, 8, 6); view.shake(.18); break
     case 'wieder': if (n) { fx.dust(x, -f, 8, 4, .9, 0x7f9a86); fx.light(x, -f, 7, 0x3dff7e, .6, .9); fx.chips(x, .3, -f, 6, [3], 5, .7) } else { fx.puffKill(x, -f); fx.light(x, -f, 5, 0x3dff7e, .5, .6) } break
@@ -103,6 +103,20 @@ game.emit = (e, x, f, n, ref) => {
       else if (!(String(ref) in TROOPS)) { fx.puffKill(x, -f); view.shake(.03) } else fx.smoke(x, .5, -f, 1, .8, 0x9adbe0, .6, 1.4, .5)
       break }
     case 'spawn': fx.spawn(x, -f); break
+    case 'bier': fx.wave(x, -f, 7, 0xffb52e, .5, .9); fx.motes(x, 1.2, -f, 24, 3, 0xfff6e2); view.punch(.9); flash(.3, '#ffd890'); float('Prost!', 0, f + 5, '#ffc42e', 58); buzz([20, 30, 60]); break
+    case 'suppe': fx.upgrade(x, -f, 0xffa24a); view.punch(1); flash(.3, '#ffd0a0'); float(`${n} stehen wieder auf`, 0, f + 5, '#ffd890', 40); buzz([20, 30, 60]); break
+    case 'horn': float('Das Horn gehört dir!', 0, f + 5, '#bfeaff', 40); buzz(25); break
+    case 'hornStoss': for (let k = 0; k < 4; k++) setTimeout(() => fx.wave(x, -f - 4 - k * 5, 7 + k * 2, 0x8fd8ff, .6, .9), k * 90); view.shake(.5); view.punch(1.2); flash(.4, '#bfeaff'); float('Sie erstarren!', 0, f + 9, '#bfeaff', 50); buzz([40, 30, 160]); break
+    case 'balliste': fx.wave(x, -f, 6, 0xffc42e, .5, .9); view.punch(.9); float('Die Balliste gehört dir!', 0, f + 5, '#ffc42e', 36); buzz([20, 30, 60]); break
+    case 'bolzen': view.bolzen.push({ x, f, tx: n, t: 0 }); if (view.bolzen.length > 4) view.bolzen.shift(); fx.dust(x, -f, 4, 4, .6); view.shake(.14); buzz(12); break
+    case 'gitter': fx.dust(x, -f, 6, 5, .8); fx.sparks(x, .4, -f, 6, 6, 0xffd9a0); view.shake(.12); break
+    case 'axt': fx.sparks(x, .7, -f, 10, 9, 0xe8f2ff); view.shake(.35); buzz(30); break
+    case 'knirsch': fx.dust(x, -f, 5, 3, .6); view.shake(.08); buzz(10); break
+    case 'bricht': fx.dust(x, -f, 14, 7, 1.2); fx.chips(x, .3, -f, 12, [3], 6, 1.1); view.shake(.3); buzz(25); break
+    case 'bruecke': float(`Die Brücke geht hoch: ${Math.round(n)} Sekunden!`, 0, game.dist + 11, '#ffd23d', 30); buzz([30, 40, 30]); break
+    case 'brueckeZu': fx.dust(x, -f, 16, 8, 1.2); view.shake(.6); if (game.things.some(t => t.type === 'wall')) float('Zu spät! Schießt die Ketten durch', 0, game.dist + 10, '#ff9aa8', 32); buzz([80, 40, 80]); break
+    case 'reiterIn': float('Sturmreiter!', 0, game.dist + 10, '#ff8a7a', 48); view.shake(.3); buzz([40, 40, 40, 40]); break
+    case 'reiter': fx.dust(x, -f, 14, 9, 1.4); view.shake(.7); view.tilt(x > game.x ? .03 : -.03); flash(.2, '#ff2a4a'); buzz(60); break
     case 'patzer': zeigeSterne(true); break
     case 'lose': hurtV = Math.min(.75, hurtV + .05 + n / 60); view.shake(Math.min(.35, .05 + n / 90)); pop = -1; lostSum += n; if (n > 4) buzz(25); break
     case 'gain': pop = 1; fx.wave(x, -f, 2.6, 0x6fe8ff, .45); fx.light(x, -f, 9, 0x3fd0ff, .5, .8); break
@@ -196,7 +210,7 @@ function finish() {
     const vor = done(); save.stars[n - 1] = Math.max(had, stars); if (sk1) save.sk[n - 1] = sk; const d = done()
     if (first) save.mit = n % JE_ORT ? { n: n + 1, k: Math.min(Math.round(game.count * .08), 4 + Math.round(Math.min(40, bau(n + 1).start ?? 5) * .35)) } : { n: 0, k: 0 }
     save.cur = d + 1; save.stufe = 0
-    if (first) { if (n === 8) save.neu.push('besdamm'); if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n); if (n % ANZAHL) save.neu.push('bes' + ortVon(n + 1).id) } for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) { save.neu.push(k); save.lv[k] = Math.max(save.lv[k], Math.round(save.squad.reduce((s, q) => s + save.lv[q], 0) / save.squad.length) - 1) } // Neue sind fast so gut wie die alten, sonst nähme sie keiner mit
+    if (first) { const besNeu = ({ 8: 'damm', 14: 'dorf', 26: 'friedhof', 35: 'mine', 42: 'verlies', 50: 'burg' } as Record<number, PlaceId>)[n]; if (n % JE_ORT === 0) { save.coins += META.tor; save.neu.push('ort' + n) } if (besNeu) save.neu.push('bes' + besNeu); for (const k of TROOP_IDS) if (TROOPS[k].unlock === d && d > vor && !save.frei.includes(k)) { save.neu.push(k); save.lv[k] = Math.max(save.lv[k], Math.round(save.squad.reduce((s, q) => s + save.lv[q], 0) / save.squad.length) - 1) } // Neue sind fast so gut wie die alten, sonst nähme sie keiner mit
       for (const r of Object.keys(RUNES) as RuneId[]) if (RUNEN_AB[r] === d && d > vor && !save.alt.includes(r)) { save.neu.push(r); if (save.aktiv.length < runenPlatz(d)) save.aktiv.push(r) } if (d > vor && runenPlatz(d) > runenPlatz(vor)) save.neu.push('platz') }
   }
   zahle(); store(); $('#end').classList.toggle('aus', !win)
@@ -217,6 +231,7 @@ const WHY: Record<Cause, [string, string]> = {
   foe: ['Gegner', 'Deine Armee war zu klein. Nimm am Anfang die Tore, die am meisten bringen.'], gate: ['Rote Tore', 'Halbiert wird die ganze Armee. Früh auf die andere Seite.'], saw: ['Sägen', 'Warte, bis das Blatt zur Seite fährt, dann dahinter vorbei.'], rock: ['Felsen', 'Die rote Spur zeigt, wo der Felsen rollt.'], fire: ['Feuerroste', 'Sie glühen kurz vor, bevor sie brennen.'],
   fence: ['Sperren', 'Früh darauf schießen oder um sie herum.'], barrel: ['Gerammte Fässer', 'Nur ansteuern, was du rechtzeitig zerschießen kannst.'], bomb: ['Pulverfässer', 'Fässer und Sprengmeister von weitem treffen oder Abstand halten.'], log: ['Rollende Stämme', 'Die rote Fläche meiden. Die Lücke wechselt jedes Mal die Seite.'], pit: ['Offene Gräber', 'Die ganze Breite der Armee muss vorbeipassen. Auf dem Steg in der Mitte bleiben.'],
   hex: ['Flüche', 'Raus aus dem lila Kreis oder den Hexer zuerst treffen.'], guard: ['Der Wächter', 'Er bricht durch, wenn er zu langsam fällt. Du brauchst vorher mehr Leute.'], chase: ['Seelensturm', 'Er holt auf, sobald dich eine Horde bremst. Fässer sprengen und stärker ankommen.'], kugel: ['Eisenkugeln', 'Der Kugelschwinger zielt dorthin, wo du stehst. Raus aus der roten Fläche oder ihn zuerst treffen.'], boss: ['Der Boss', 'Rote Flächen verlassen, bevor sie sich füllen.'],
+  gitter: ['Fallgitter', 'Es zittert kurz, bevor es fällt. Dann durch die offene Seite.'], axt: ['Pendeläxte', 'Lauf auf der Seite vorbei, von der die Axt gerade wegschwingt.'], platte: ['Bröckelnder Boden', 'Eine Platte hält nur kurz. Bleib in Bewegung und wechsle auf eine heile.'], bruecke: ['Die Zugbrücke', 'Sobald die Zahl erscheint, läuft die Zeit. Lass Beute lieber liegen.'], reiter: ['Sturmreiter', 'Er zielt auf dich und legt sich dann fest. Erst im letzten Moment ausweichen.'],
   shot: ['Beschuss', 'Bleib in Bewegung. Jeder Schuss zielt auf den Punkt, an dem du gerade stehst.'], breach: ['Durchbruch', 'Bei drei Bahnen: rechtzeitig dorthin wechseln, wo die Horde durchkommt.'], cart: ['Pulverkarren', 'Er platzt, wenn die Armee zu viele Treffer kassiert.'],
 }
 
@@ -240,7 +255,7 @@ const BES: Record<PlaceId, { name: string; text: string }> = {
 /** Womit man rechnen muss, in höchstens zwei kurzen Schildern */
 function vorschau(l: Level) {
   const k: Record<string, number> = {}; for (const e of l.events) { if (e.type === 'pack') k[e.kind] = (k[e.kind] ?? 0) + e.n; else if (e.type === 'hold') for (const w of e.waves) k[w.kind] = (k[w.kind] ?? 0) + w.n; else k[e.type] = (k[e.type] ?? 0) + 1 }
-  const all = (k.grunt ?? 0) + (k.spear ?? 0) + (k.shield ?? 0) + (k.runner ?? 0), T: [boolean, string][] = [[(k.spear ?? 0) > all * .16, 'Speere: nimm Schützen'], [(k.shield ?? 0) > all * .06, 'Schilde: nimm Schwerter'], [!!k.bes, BES[l.place ?? 'damm'].name], [!!k.shaman, 'Hexer'], [(k.saw ?? 0) + (k.log ?? 0) > 5, 'Viele Fallen'], [!!k.siege, 'Beschuss'], [!!k.chase, 'Seelensturm']]
+  const all = (k.grunt ?? 0) + (k.spear ?? 0) + (k.shield ?? 0) + (k.runner ?? 0), T: [boolean, string][] = [[(k.spear ?? 0) > all * .16, 'Speere: nimm Schützen'], [(k.shield ?? 0) > all * .06, 'Schilde: nimm Schwerter'], [!!k.bes, BES[l.place ?? 'damm'].name], [!!k.shaman, 'Hexer'], [!!k.reiter, 'Sturmreiter'], [!!k.bruecke, 'Zugbrücke'], [(k.axt ?? 0) > 2, 'Pendeläxte'], [(k.gitter ?? 0) > 3, 'Fallgitter'], [(k.saw ?? 0) + (k.log ?? 0) > 5, 'Viele Fallen'], [!!k.siege, 'Beschuss'], [!!k.chase, 'Seelensturm']]
   return T.filter(x => x[0]).slice(0, 2).map(x => `<span>${x[1]}</span>`).join('')
 }
 const stufen = (n: number) => { const m = maxStufe(n); return m ? `<button class="stufe" aria-label="Schädelstufe ${save.stufe}">${[1, 2, 3].map(i => img[`./gfx/icon-schaedel.webp`] ? ico('schaedel').replace('<img', `<img class="${i <= save.stufe ? 'an' : ''}"`) : '').join('')}</button>` : '' }
