@@ -126,24 +126,45 @@ if job == 'reiter': # schwarzes Schlachtross im Galopp mit gepanzertem Reiter, L
         camera(46, 7.2, 480, 480, (0, 0, 1.6), -26); render(f'{OUT}fig/item-reiter-{i:02d}.png')
         if len(sys.argv) > 2: break
 
-if job == 'zacke': # Felszacken stoßen aus dem Boden: drei Formen, je acht Bilder. Eine unsichtbare Bodenplatte schneidet alles unter der Erde ab, die aufgeworfene Erde bleibt stehen
-    stein = mat('fels', 0x4d4458, .85, col2=0x9a8a92, noise=.4, noise_scale=1.6); erde = mat('erde', 0x3a2a26, .95, col2=0x6a4a38, noise=.5, noise_scale=3); loch = mat('loch', 0x120a0c, 1)
+if job == 'zacke': # Schroffe Felsen stoßen aus dem Boden: fünf ganz verschiedene Brocken, je acht Bilder. Dunkler Fels, am Fuß noch glühend. Eine unsichtbare Bodenplatte schneidet alles unter der Erde ab
+    import bmesh; from mathutils import Matrix
+    fels = bpy.data.materials.new('basalt'); fels.use_nodes = True; N = fels.node_tree; A = N.nodes.new; L_ = N.links.new; bs = N.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value = .7; h_ = lambda c: tuple(((c >> k & 255) / 255) ** 2.2 for k in (16, 8, 0)) + (1,)
+    ge = A('ShaderNodeNewGeometry'); no = A('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 2.2; no.inputs['Detail'].default_value = 8; L_(ge.outputs['Position'], no.inputs['Vector']); r_ = A('ShaderNodeValToRGB'); r_.color_ramp.elements[0].position = .34; r_.color_ramp.elements[1].position = .7; r_.color_ramp.elements[0].color = h_(0x1c1620); r_.color_ramp.elements[1].color = h_(0x564a58); L_(no.outputs['Fac'], r_.inputs[0]); L_(r_.outputs[0], bs.inputs['Base Color'])
+    vo = A('ShaderNodeTexVoronoi'); vo.feature = 'DISTANCE_TO_EDGE'; vo.inputs['Scale'].default_value = 2.6; L_(ge.outputs['Position'], vo.inputs['Vector']); ri = A('ShaderNodeMapRange'); ri.inputs[1].default_value = .0; ri.inputs[2].default_value = .07; ri.inputs[3].default_value = 1; ri.inputs[4].default_value = 0; L_(vo.outputs['Distance'], ri.inputs[0]) # glühende Adern
+    se = A('ShaderNodeSeparateXYZ'); L_(ge.outputs['Position'], se.inputs[0]); fu = A('ShaderNodeMapRange'); fu.inputs[1].default_value = .05; fu.inputs[2].default_value = 1.0; fu.inputs[3].default_value = 1; fu.inputs[4].default_value = 0; L_(se.outputs['Z'], fu.inputs[0]); pw = A('ShaderNodeMath'); pw.operation = 'POWER'; pw.inputs[1].default_value = 3; L_(fu.outputs[0], pw.inputs[0]); m1 = A('ShaderNodeMath'); m1.operation = 'MULTIPLY'; L_(ri.outputs[0], m1.inputs[0]); L_(fu.outputs[0], m1.inputs[1]); m2 = A('ShaderNodeMath'); m2.operation = 'MULTIPLY_ADD'; m2.inputs[1].default_value = 2.4; L_(m1.outputs[0], m2.inputs[0]); m3 = A('ShaderNodeMath'); m3.operation = 'MULTIPLY'; m3.inputs[1].default_value = .42; L_(pw.outputs[0], m3.inputs[0]); L_(m3.outputs[0], m2.inputs[2]); bs.inputs['Emission Color'].default_value = h_(0xff4204); L_(m2.outputs[0], bs.inputs['Emission Strength'])
+    kalt = mat('kalt', 0x1c1620, .8, col2=0x564a58, noise=.5, noise_scale=2.2); erde = mat('erde', 0x2a1d1a, .95, col2=0x57402f, noise=.5, noise_scale=3)
     p = put('cube', erde, (0, 0, -3), scale=(30, 30, 6)); p.is_holdout = True; p.visible_shadow = p.visible_diffuse = p.visible_glossy = False
-    HUB = (.1, .32, .62, .9, 1.07, 1.0); WALL = (.45, .75, .95, 1, 1, 1)
-    for k in range(3):
-        random.seed(11 + k * 7); Z = []; W = []
-        for i, (x, y, h, r, d) in enumerate([(0, .08, 2.7, .6, 0), (-.72, .14, 1.75, .44, .12), (.7, 0, 2.0, .46, .06), (-.34, -.46, 1.2, .36, .2), (.4, -.5, 1.0, .32, .26)]):
-            h *= random.uniform(.85, 1.15); o = put('cone', stein, (x, y, 0), (random.uniform(-.12, .12) - y * .2, x * .38 + random.uniform(-.1, .1), random.random() * 3), vertices=5 + i % 2, radius1=r * 1.25, radius2=.03, depth=h * 1.35, bev=.05); Z.append((o, h, d, Vector(o.location)))
-            n = 9; # um jeden Zacken ein Kranz aus hochgedrückten Erdschollen, schräg nach außen gekippt
-            for j in range(n):
-                a = j / n * math.tau + random.random() * .4; R = r * 1.12 + random.uniform(0, .1); q = random.uniform(.17, .3); s1 = put('cube', (erde, erde, stein)[random.randrange(3)], (x + math.cos(a) * R, y + math.sin(a) * R * .95, 0), (-math.sin(a) * .7 + random.uniform(-.2, .2), math.cos(a) * .7 + random.uniform(-.2, .2), a), (q * 1.15, q * 1.5, q * .8), .035); W.append((s1, q))
-        for i in range(12): a = random.random() * math.tau; q = random.uniform(.07, .14); W.append((put('ico_sphere', erde, (math.cos(a) * random.uniform(1.1, 1.45), math.sin(a) * random.uniform(.85, 1.15), 0), (random.random() * 3,) * 3, (q, q, q), subdivisions=1), q))
+    def splitter(h, r, spitz, seiten): # unregelmäßiger Felssplitter: jede Kante eigen, Knick auf halber Höhe, Spitze versetzt oder schräg abgebrochen
+        U = random.uniform; bm = bmesh.new(); K = [U(.5, 1.3) for _ in range(seiten)]; W_ = [(j + U(-.28, .28)) / seiten * math.tau for j in range(seiten)]; kn = (U(-.22, .22) * r, U(-.22, .22) * r); T_ = (0, .16, .42, .7, .9, 1); R_ = []
+        for q in T_:
+            s_ = (1.12 if q == 0 else 1) * (1 - q ** U(1.2, 1.7) * (1 if spitz else .48)); ring = []
+            for j in range(seiten): rr = r * K[j] * max(.05, s_) * U(.8, 1.18); z_ = q * h + (0 if q == 0 else U(-.05, .05) * h) + (0 if spitz or q < 1 else math.cos(W_[j] - 1) * r * .55); ring.append(bm.verts.new((math.cos(W_[j]) * rr + kn[0] * math.sin(q * 3), math.sin(W_[j]) * rr + kn[1] * math.sin(q * 3), z_)))
+            R_.append(ring)
+        for q, w in zip(R_, R_[1:]):
+            for j in range(seiten): bm.faces.new((q[j], q[(j + 1) % seiten], w[(j + 1) % seiten], w[j]))
+        bm.faces.new(R_[-1]); me = bpy.data.meshes.new('sp'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('sp', me); s.collection.objects.link(o); me.materials.append(fels); d = o.modifiers.new('b', 'BEVEL'); d.width = .02; d.segments = 1; return o
+    HUB = (.12, .4, .74, 1.02, 1.06, 1.0); WALL = (.5, .8, 1, 1, 1, 1)
+    # x, y, Höhe, Dicke, Neigung x, Neigung y, spitz, Verzug
+    FORM = [[(-.12, .1, 2.9, .72, -.1, .30, 1, 0), (.72, -.1, 1.25, .4, .05, .62, 1, .12), (-.8, -.2, .8, .42, .1, -.5, 0, .2)],
+            [(-.42, .12, 2.1, .5, -.05, -.36, 1, .04), (.46, 0, 2.5, .46, .06, .34, 1, 0), (.02, -.5, .75, .34, .42, .1, 1, .2)],
+            [(0, .05, 1.35, .98, .08, -.12, 0, 0), (.86, -.28, 1.5, .3, .1, .5, 1, .14), (-.78, -.42, .6, .36, .4, -.4, 0, .22)],
+            [(-.5, .3, 1.35, .34, -.1, -.3, 1, .1), (.3, .22, 1.9, .38, -.12, .12, 1, 0), (.72, -.4, .95, .34, .25, .6, 1, .16), (-.42, -.45, 1.05, .4, .35, -.2, 0, .1)],
+            [(-.3, .05, 2.4, .6, .12, .56, 1, 0), (-.72, .1, 1.1, .5, 0, -.25, 0, .1), (.5, -.55, .7, .3, .5, .3, 1, .24)]]
+    for k in range(5):
+        if 'nur' in sys.argv and str(k) not in sys.argv: continue
+        random.seed(23 + k * 11); Z = []; W = []
+        for x, y, h, r, nx, ny, sp, d in FORM[k]:
+            o = splitter(h * 1.35, r, sp, random.randint(5, 7)); o.location = (x, y, 0); o.rotation_euler = (nx, ny, 0); Z.append((o, h, d, Vector(o.location)))
+            a0 = random.random() * 7
+            for j in range(random.randint(4, 7)): # ein paar hochgedrückte Schollen, nicht rundum
+                a = a0 + j * random.uniform(.45, 1.1); R = r * random.uniform(1.05, 1.5); q = random.uniform(.12, .36); W.append((put('cube', (erde, kalt, kalt)[random.randrange(3)], (x + math.cos(a) * R, y + math.sin(a) * R * .9, 0), (-math.sin(a) * random.uniform(.3, 1), math.cos(a) * random.uniform(.3, 1), a + random.uniform(-.5, .5)), (q * random.uniform(.8, 1.5), q * random.uniform(.9, 1.9), q * random.uniform(.5, .9)), .03), q))
+        for i in range(9): a = random.random() * math.tau; q = random.uniform(.05, .13); W.append((put('ico_sphere', erde, (math.cos(a) * random.uniform(.9, 1.6), math.sin(a) * random.uniform(.7, 1.25), 0), (random.random() * 3,) * 3, (q, q * 1.3, q * .8), subdivisions=1), q))
+        bpy.context.view_layer.update()
         for i in range(8):
-            f = i if i < 6 else 0
-            for o, h, d, L in Z: u = HUB[i] if i < 6 else (.55, 0)[i - 6]; u = max(-.1, u - d * (1 - min(1, u))) ; o.location = L + (o.rotation_euler.to_matrix() @ Vector((0, 0, 1))) * (h * 1.35 * (u - .5) - h * .3 - .02)
-            for o, q in W: w = WALL[i] if i < 6 else (.9, .7)[i - 6]; o.location.z = q * (.42 * w - .3 * (1 - w))
-            shot('zacke', k * 8 + i, 45, 4.2, 300, 1.0)
-            if len(sys.argv) > 2 and i == 5: sys.exit()
+            if 'probe' in sys.argv and i not in (1, 5, 7): continue
+            for o, h, d, L in Z: u = HUB[i] if i < 6 else (.5, 0)[i - 6]; u = max(-.1, u - d * 1.6 * max(0, 1 - u)); o.location = L + (o.rotation_euler.to_matrix() @ Vector((0, 0, 1))) * (h * 1.12 * (u - 1) - .12)
+            for o, q in W: w = WALL[i] if i < 6 else (.9, .7)[i - 6]; o.location.z = q * (.34 * w - .3 * (1 - w))
+            shot('zacke', k * 8 + i, 45, 4.4, 300, 1.0)
         [bpy.data.objects.remove(q[0]) for q in Z + W]
 if job == 'eisenkugel': # Stachelkugel des Kugelschwingers mit Kettenrest
     put('uv_sphere', iron, (0, 0, 1), radius=.72, segments=28, ring_count=16); n = 20

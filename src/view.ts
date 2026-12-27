@@ -188,13 +188,20 @@ export class View {
   shake(n: number) { const v = n * CFG.feel.shake, top = v < .45 ? .34 : .8; this.trauma = Math.max(this.trauma, Math.min(top, this.trauma + v * .7)) }
   tilt(n: number) { this.roll = n }
   bossSlam() { this.slamT = 0 }
-  private zack: { x: number; f: number; t: number; s: number; n: number }[] = []
+  private zack: { x: number; f: number; t: number; s: number; n: number; w: number }[] = []
   /** Felszacken brechen auf ganzer Trefferfläche aus dem Boden */
-  zacken(x: number, f: number) { for (let i = 0; i < 7; i++) this.zack.push({ x: x + (i % 2 ? 1 : -1) * (i === 6 ? 0 : .8) + rand(-.12, .12), f: f + 2.9 - i * .95, t: -.022 * i, s: rand(.86, 1.08), n: i % 3 * 8 }) }
+  zacken(x: number, f: number) { // ein, zwei große Brocken, dazwischen mittlere und kleine, zufällig verteilt mit Mindestabstand. Die Welle läuft von der Mitte nach außen
+    const R = CFG.boss.slam.radius, L = 3.5, D: { x: number; f: number; s: number }[] = [], F = [0, 1, 2, 3, 4].sort(() => Math.random() - .5); let nr = 0
+    for (const [s, zahl] of [[1.18, 2], [.8, 4], [.5, 7]] as const) for (let i = 0, v = 0; i < zahl && v < 40; v++) {
+      const w = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (s > 1 ? .5 : s > .6 ? .84 : .98), q = { x: Math.cos(w) * R * .86 * r, f: Math.sin(w) * L * r, s: s * rand(.84, 1.14) }
+      if (D.some(d => Math.hypot(d.x - q.x, d.f - q.f) < (d.s + q.s) * .8)) continue; D.push(q); i++
+      this.zack.push({ x: x + q.x, f: f + q.f, t: -.045 * Math.hypot(q.x / R, q.f / L) * 2 - rand(0, .05), s: q.s, n: F[nr++ % 5] * 8, w: rand(0, .5) })
+    }
+  }
   reset() { this.fx.clear(); this.kick = this.trauma = this.bossFall = this.camX = this.roll = this.far = this.chaseK = 0; this.slamT = 1; this.zack.length = 0; for (const r of this.rags) r.on = false }
   project(x: number, y: number, f: number) { this.v.set(x, y, -f).project(this.cam); return { x: (this.v.x + 1) / 2 * innerWidth, y: (1 - this.v.y) / 2 * innerHeight } }
   ragdoll(kind: string, x: number, f: number, power = 1, vx = rand(-3.5, 3.5)) {
-    const r = this.rags.find(r => !r.on) ?? this.rags[Math.floor(Math.random() * this.rags.length)], q = power * rand(.45, 1.35), own = kind in SPRITE, v = own ? SPRITE[kind as TroopId] : kind.startsWith('bes_') ? 'x_' + kind.slice(4) : FOE[kind] ?? (Math.random() < .5 ? 'g1' : Math.random() < .7 ? 'g0' : 'g2')
+    const r = this.rags.find(r => !r.on) ?? this.rags[Math.floor(Math.random() * this.rags.length)], q = power * rand(.45, 1.35), own = kind in SPRITE, v = own ? SPRITE[kind as TroopId] : kind === 'bes0' ? 'o' : kind === 'bes_dorf0' ? 'o_dorf' : kind.startsWith('bes_') ? 'x_' + kind.slice(4) : FOE[kind] ?? (Math.random() < .5 ? 'g1' : Math.random() < .7 ? 'g0' : 'g2')
     Object.assign(r, { on: true, kind: v, x, y: .05, z: -f, vx: vx * q, vy: rand(4, 9.5) * q, vz: (own ? 1 : -1) * rand(3, 9) * q, rot: 0, vr: kind === 'brute' ? rand(-1, 1) : rand(-9, 9), t: 0 })
   }
 
@@ -231,7 +238,8 @@ export class View {
     // ── Gegner ──
     const E = gegner, hier = g.level.place ?? 'damm'
     for (const e of g.enemies) {
-      const d = e.f - g.dist, wo = e.art, X = wo === hier ? 'x' : 'x_' + wo; if (d > 78) continue
+      const d = e.f - g.dist, wo = e.art, leer = wo === 'dorf' && !e.mal, X = (leer ? 'o' : 'x') + (wo === hier ? '' : '_' + wo); // leer = Stammträger hat seinen Stamm geworfen und läuft mit bloßen Händen weiter
+      if (d > 78) continue
       if (e.kind === 'bes') { // auf einen Blick zu erkennen: Kreis am Boden, bei Trommler und Bannerträger so groß wie die Wirkung
         const c = BESFARBE[wo], kreis = wo === 'damm' || wo === 'burg', ph = g.time / CFG.bes.schlag % 1, tr = wo === 'damm', p = tr ? .35 + .65 * (1 - ph) ** 2 : .8 + Math.sin(t * 4) * .2, k = kreis ? CFG.bes.kreis * 2 : 3; if (e.up >= 0) { G.hex(F.glow[0], e.x, .03, -e.f, k * 1.15, k * (kreis ? 1 : .8), 0, c, 1, (kreis ? .3 : .55) * p, 1); if (kreis) G.hex(F.ring[0], e.x, .035, -e.f, k, k * .92, 0, c, 1, .4 * p, 1); if (tr && e.up === 1) { const w = k * (.15 + .95 * (1 - (1 - ph) ** 2)); G.hex(F.ring[0], e.x, .04, -e.f, w, w * .92, 0, 0xffe2a0, 1, .95 * (1 - ph) ** 1.5, 1) } }
         if (e.up < 1 && !e.mal) { const a = e.up < 0 ? E[X + '-die'] : (E[X + '-auf'] ?? E[X + '-run']), b = e.up < 0 ? Math.min(a.length - 1, Math.floor((e.up + CFG.bes.liegt) * 13)) : Math.min(a.length - 1, Math.floor(e.up * a.length)); G.put(sh, e.x + .1, .02, -e.f, 1.8, 1, 0, .05, .03, .1, .5); G.hex(F.glow[0], e.x, .03, -e.f, 3.4, 2.6, 0, c, 1, .25 + .5 * Math.max(0, 1 + e.up / CFG.bes.liegt), 1); S.put(a[b], e.x, 0, -e.f, BES); continue }
@@ -241,7 +249,7 @@ export class View {
         const a = E[X + '-run'], q = g.time / CFG.bes.schlag, st = Math.max(0, 1 - (q % 1) * 5), f = e.flash; G.put(sh, e.x + .14, .02, -e.f, 2.4, 1.5, 0, .05, .03, .1, .58); S.put(a[Math.floor(q / 2 % 1 * a.length)], e.x, 1.05, -e.f + .9 - f * .12, BES * 1.12 * (1 + st * .1 + f * .1), BES * 1.12 * (1 - st * .1 - f * .08), Math.sin(e.phase * 9) * f * .15, 1, 1, 1, 1, 0, f * .28); if (e.hp < e.max) { const w = 1.5; S.hex(F.white[0], e.x, 3.9, -e.f, w + .14, .28, 0, 0x2b1430, 1, 1, 0, 2); S.hex(F.white[0], e.x - w * (1 - e.hp / e.max) / 2, 3.9, -e.f, w * e.hp / e.max, .16, 0, 0xffb02e, 1, 1, 0, 2.01) }
         continue
       }
-      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : e.kind === 'bes' ? X : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : !!E[n + '-hit'] && e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, eis = e.held > .15 && g.time < g.starr, hops = e.mut === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
+      const gu = e.kind === 'guard', br = e.kind === 'brute' || gu, h = e.phase * 13.7 % 1, sm = e.kind === 'shaman', n = gu ? 'brute' : e.kind === 'bes' ? X : FOE[e.kind] ? FOE[e.kind] : h < .66 ? 'g1' : h < .86 ? 'g0' : 'g2', hit = sm ? e.cast < .7 : !!E[n + '-hit'] && e.awake && (d < 6.5 || e.held > 0), a = E[n + (hit ? leer && d >= 6.5 && E[n + '-wurf'] ? '-wurf' : '-hit' : d > 17 && E[n + '-runfar'] ? '-runfar' : '-run')], s = (gu ? 1.7 : br ? .98 : e.kind === 'bes' ? BES :  e.kind === 'shield' ? .68 : sm ? .74 : .61) * (1 + e.flash * .16), z = -e.f - e.flash * .12, b = .94 + (e.phase * 5 % 1) * .14, hp = g.time % CFG.bes.schlag / CFG.bes.sturm, eis = e.held > .15 && g.time < g.starr, hops = e.mut === 'damm' && hp < 1 ? Math.sin(hp * Math.PI) * .45 : 0 // beim Trommelschlag springt der Trupp gemeinsam vor
       const schlag = gu ? g.zones.find(q => q.owner === e.id) : undefined, holt = schlag && E['brute-hit'] // Wächter holt sichtbar aus, während der Boden reißt
       G.put(sh, e.x + .14, .02, z, gu ? 4.4 : br ? 2.5 : 1, gu ? 3 : br ? 1.7 : .68, 0, .05, .03, .1, .58); if (sm) G.hex(F.glow[0], e.x, .03, z, 3.4, 3.4, 0, 0xa030ff, 1, .7, 1); if (gu) G.hex(F.glow[0], e.x, .03, z, 9, 7, 0, 0xff3a14, 1, .6, 1); S.put(holt ? holt[Math.min(holt.length - 1, Math.floor(schlag!.t / schlag!.dur * holt.length))] : a[Math.floor(((eis ? 0 : t) * (sm ? 1 : hit ? 1.7 : e.kind === 'runner' ? 2.6 : e.awake ? 1.7 : .55) + h * 3) * a.length) % a.length], e.x, hops, z, s, s * (1 - e.flash * .12) * (e.up < 1 ? .15 + e.up * .85 : 1), Math.sin(e.phase * 9) * e.flash * .2, eis ? b * .62 : b, eis ? b * .95 : b, eis ? b * 1.5 : b, 1, 0, e.flash * (gu ? .16 : .8))
       if (e.mut && e.kind !== 'bes') G.hex(F.glow[0], e.x, .032, z, 1.5, 1.1, 0, BESFARBE[e.mut], 1, .55, 1)
@@ -250,7 +258,7 @@ export class View {
     for (const r of this.rags) if (r.on) {
       r.t += dt; if (r.t > 1.7 || r.z > -g.dist + 9) { r.on = false; continue }
       r.vy -= 23 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rot += r.vr * dt; if (r.y < .02 && r.vy < 0) { r.y = .02; r.vy *= -.28; r.vx *= .45; r.vz *= .45; r.vr = 0; r.rot *= .4 }
-      const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind[0] === 'x' ? BES * (this.place === 'damm' || r.kind === 'x_damm' ? 1.12 : 1) : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
+      const a = gegner[r.kind + '-die'], br = r.kind === 'brute', s = br ? .98 : r.kind[0] === 'x' || r.kind[0] === 'o' ? BES * (this.place === 'damm' || r.kind === 'x_damm' ? 1.12 : 1) : .61, al = r.t > 1.15 ? 1 - (r.t - 1.15) / .55 : 1, gr = Math.min(.55, r.t * 1.1), b = 1 - gr * .35
       G.put(sh, r.x + .1 + r.y * .5, .02, r.z, s * 1.6, s, 0, .08, .03, .12, .34 * al); S.put(a[Math.min(a.length - 1, Math.floor(r.t * (br ? 11 : 17)))], r.x, r.y, r.z, s, s, r.rot, b, b, b, al, 0, Math.max(0, .9 - r.t * 8), gr, .3)
     }
 
@@ -281,8 +289,8 @@ export class View {
 
     // Felszacken: Ort und Größe bleiben vom ersten bis zum letzten Bild gleich, nur der Stein schiebt sich aus der Erde und sinkt wieder ein. Fußpunkt = (x, 0, -f)
     for (let i = this.zack.length - 1; i >= 0; i--) { const q = this.zack[i]; q.t += dt; if (q.t > 3) { this.zack.splice(i, 1); continue } if (q.t < 0) continue
-      const t = q.t, b = t < .15 ? Math.floor(t / .03) : t < .95 ? 5 : t < 1.4 ? [5, 3, 6, 2, 1][Math.floor((t - .95) / .09)] : 7, al = t > 2.4 ? 1 - (t - 2.4) / .6 : 1, hoch = b === 7 ? .35 : Math.min(1, t / .1)
-      G.put(F.soft[0], q.x + .25, .024, -q.f + .05, 3.1 * q.s, 2.2 * q.s, 0, .05, .02, .04, (.35 + .4 * hoch) * al); S.put(F.zacke[q.n + b], q.x, .5 * q.s, -q.f - .5 * q.s, q.s, q.s, 0, 1.1, 1.05, 1.02, al) }
+      const t = q.t, e0 = .85 + q.w, b = t < .15 ? Math.floor(t / .03) : t < e0 ? 5 : t < e0 + .45 ? [5, 3, 6, 2, 1][Math.floor((t - e0) / .09)] : 7, heiss = Math.max(0, 1 - t / 1.6), al = t > 2.4 ? 1 - (t - 2.4) / .6 : 1, hoch = b === 7 ? .35 : Math.min(1, t / .1)
+      G.put(F.soft[0], q.x + .2, .024, -q.f + .05, 3.6 * q.s, 2.6 * q.s, 0, .05, .02, .04, (.5 + .4 * hoch) * al); if (heiss > 0) G.hex(F.glow[0], q.x, .03, -q.f, 3.4 * q.s, 2.6 * q.s, 0, 0xff5208, 1, .85 * heiss, 1); S.put(F.zacke[q.n + b], q.x, .5 * q.s, -q.f - .5 * q.s, q.s, q.s, 0, 1.12, 1.08, 1.06, al) }
     // ── Warnflächen ──
     for (const z of g.zones) {
       const k = Math.min(1, z.t / z.dur), bl = .55 + Math.max(0, Math.sin(z.t * (14 + k * 16))) * .45
@@ -373,7 +381,11 @@ export class View {
   /** Ankündigung von unten: Noch ist der Boden ganz. Kleine Ritze blitzen auf, erst eine, dann immer mehr und schneller, bis kurz vor dem Schlag alle zusammen aufleuchten */
   private erde(z: Zone, k: number) {
     const F = frames, O = this.O, S = this.S, R = CFG.boss.slam.radius, n = 15, t = this.time, voll = Math.max(0, (k - .8) / .2)
-    const auf = Math.min(1, k / .15); O.hex(F.disc[0], z.x, .27, -z.f, R * 2.1, 7.5, 0, 0xff5a10, 1, auf * (.16 + .2 * k + .12 * voll)); O.hex(F.soft[0], z.x, .28, -z.f, R * 2.5, 8.6, 0, 0xff6a14, 1, auf * (.16 + .3 * k), .35 + .4 * voll) // warmer Schein zeigt von Anfang an die ganze Fläche
+    // Dunkler Grund, damit die Glut auf hellen Truppen genauso heraussticht wie auf dem Boden. Klare Kante zeigt die Trefferfläche, die Glut füllt sie von innen: voll = Schlag
+    const auf = Math.min(1, k / .12), puls = .5 + .5 * Math.sin(t * (9 + k * 20)), fuell = .12 + .88 * k ** .9
+    O.put(F.soft[0], z.x, .26, -z.f, R * 2.7, 9.4, 0, .06, .02, .05, auf * (.5 + .3 * k)); O.put(F.schlund[0], z.x, .265, -z.f, R * 2.16, 7.6, 0, .1, .03, .05, auf * (.46 + .2 * k))
+    O.hex(F.schlund[0], z.x, .27, -z.f, R * 2.16 * fuell, 7.6 * fuell, 0, 0xff4a08, 1, auf * (.22 + .22 * k + .2 * voll), .35 + .3 * voll)
+    O.hex(F.bruch[0], z.x, .28, -z.f, R * 2.16, 7.6, 0, voll > 0 ? 0xffe9a8 : 0xffa030, 1.2, auf * (.65 + .35 * puls), .35)
     for (let i = 0; i < n; i++) {
       const an = i / n * .6, q = (k - an) * z.dur; if (q < 0) continue // jede Ritze hat ihren eigenen Einsatz
       const rand1 = i % 3 !== 2, w = i * 2.39996 + z.x * 7, r = rand1 ? .88 : .4, x = z.x + Math.cos(w) * R * r, f = z.f + Math.sin(w) * 3.5 * r

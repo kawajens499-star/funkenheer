@@ -5,7 +5,7 @@ JOBS = {'unit': (archer, 180, 78, 4.6), 'captain': (captain, 180, 99, 6), 'g0': 
   'sword': (swordsman, 180, 78, 5.8), 'knight': (knight, 180, 78, 5.2), 'mage': (mage, 180, 78, 5.2), 'shield': (shieldman, 0, 52, 5.2), 'runner': (runner, 0, 52, 5.2), 'shaman': (shaman, 0, 52, 5.6), 'king': (king, 0, 110, 7), 'spear': (spearman, 0, 52, 7.4), 'giant': (giant, 180, 130, 4.8), 'meister': (meister, 0, 96, 6.4), 'graeber': (graeber, 0, 96, 6.2), 'kerker': (kerker, 0, 96, 6)}
 # Gegner je Ort: ORT_ROLLE, z. B. friedhof_g0. x = besonderer Gegner
 for ort_, bau_ in ORTE.items():
-    for k_ in (('x',) if ort_ == 'damm' else ('g0', 'g1', 'g2', 'runner', 'shield', 'spear', 'brute', 'x')): JOBS[f'{ort_}_{k_}'] = ((lambda b=bau_, k=k_: b(k)), 0, {'brute': 74, 'x': 66}.get(k_, 52), {'brute': 6.8, 'x': 9.6 if ort_ in ('friedhof', 'burg') else 7, 'spear': 7.4, 'shield': 5.4}.get(k_, 5.4))
+    for k_ in (('x',) if ort_ == 'damm' else ('g0', 'g1', 'g2', 'runner', 'shield', 'spear', 'brute', 'x') + (('o',) if ort_ == 'dorf' else ())): JOBS[f'{ort_}_{k_}'] = ((lambda b=bau_, k=k_: b(k)), 0, {'brute': 74, 'x': 66, 'o': 66}.get(k_, 52), {'brute': 6.8, 'x': 9.6 if ort_ in ('friedhof', 'burg') else 7, 'o': 7, 'spear': 7.4, 'shield': 5.4}.get(k_, 5.4))
 def frames(job, a):
     ort, _, rolle = job.partition('_')
     if rolle: job = rolle
@@ -22,6 +22,7 @@ def frames(job, a):
         r = {'run@50': R(8, None, 0, 'Running_A' if ort != 'dorf' else 'Walking_A'), 'hit@50': seq(h, 7, .85, .08), 'die@50': seq(d, 7)}
         if ort == 'friedhof': r['auf@50'] = seq('Death_C_Skeletons_Resurrect', 8)
         return r
+    if job == 'o': return {'run@50': R(8), 'hit@50': seq('Unarmed_Melee_Attack_Punch_A', 7, .85, .08), 'wurf@50': seq('Throw', 6, .8, .3), 'die@50': seq('Death_A', 7)}
     if job == 'shield': return {'run@50': R(8, 'Blocking', 3, 'Walking_A'), 'hit@50': seq('1H_Melee_Attack_Chop', 6, .8, .1), 'die@50': seq('Death_A', 6)}
     if job == 'runner': return {'run@50': R(8, None, 0, 'Running_B'), 'hit@50': seq('Dualwield_Melee_Attack_Chop', 6, .8, .1), 'die@50': seq('Death_A', 6)}
     if job == 'shaman': return {'run@50': R(6, None, 0, 'Walking_A'), 'hit@50': seq('Spellcast_Raise', 7, .9, 0), 'die@50': seq('Death_A', 6)}

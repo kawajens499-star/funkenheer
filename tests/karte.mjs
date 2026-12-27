@@ -1,13 +1,13 @@
-// Liegt auf der Karte beim Rollen nie etwas über der Beschreibung oder der Kopfzeile? node tests/karte.mjs [BILD]
+// Neues Gebiet: läuft die Enthüllung nach jedem Endgegner durch, lässt sie sich wegtippen, klappt die Zurück-Taste, geht es danach richtig weiter?
 import { createRequire } from 'module'; import { execSync } from 'child_process'
-const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 426, height: 952 }, deviceScaleFactor: 2 })
-await p.goto('file://' + new URL('../dist/index.html', import.meta.url).pathname + '?test'); await p.waitForFunction(() => window.ready, null, { timeout: 60000 })
-await p.evaluate(() => { G.save.stars = Array(28).fill(1); G.save.cur = 29; G.save.neu = []; G.home() }); await p.click('#fuss [data-s=karte]'); await p.waitForTimeout(600)
-const r = await p.evaluate(() => {
-  const roll = document.querySelector('#karte .roll'), start = roll.scrollTop, w = document.querySelector('#wahl'), k = document.querySelector('#karte header'); let schlecht = 0, n = 0
-  // Schilder lassen Tipper durch, elementFromPoint sähe sie sonst nicht
-  const st = document.createElement('style'); st.textContent = '#karte *{pointer-events:auto!important}'; document.head.append(st)
-  for (let y = 0; y <= roll.scrollHeight; y += 40) { roll.scrollTop = y; for (const e of [w, k]) { const q = e.getBoundingClientRect(); for (let x = 12; x < 426; x += 40) for (let z = q.top + 30; z < Math.min(q.bottom, 950); z += 20) { n++; if (!e.contains(document.elementFromPoint(x, z))) schlecht++ } } }
-  st.remove(); roll.scrollTop = start - 560; return { geprueft: n, schlecht }
-}); console.log(r); await p.waitForTimeout(400); if (process.argv[2]) await p.screenshot({ path: process.argv[2] }); await b.close(); process.exit(r.schlecht ? 1 : 0)
+const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let schlecht = 0
+const eins = async (n, wie) => {
+  const p = await b.newPage({ viewport: { width: 320, height: 640 }, deviceScaleFactor: .5 }), errs = []; p.on('pageerror', e => errs.push(String(e))); await p.goto('file:///home/user/funkenheer/dist/index.html?test'); await p.waitForFunction(() => window.ready)
+  await p.evaluate(n => { const v = G.save; v.stars = Array(n).fill(2); v.cur = n; v.neu = ['ort' + n, 'geld']; G.showNeu() }, n); const s = () => p.evaluate(() => ({ an: [...document.querySelectorAll('.on')].map(e => e.id).join(), auf: document.querySelector('#karte').className, neu: G.save.neu.join(), cur: G.save.cur, orte: document.querySelectorAll('.ort').length, warte: document.querySelectorAll('.ort.warte').length, held: document.querySelector('.ort .held')?.parentElement.dataset.l, los: document.querySelector('#wahl .los')?.textContent, dunkel: document.querySelectorAll('.dunkel').length }))
+  let ok = true; const pruef = (c, t, x) => { if (!c) { ok = false; console.log('  FEHLER', n, wie, t, JSON.stringify(x)) } }
+  if (n % 60 === 0) { const a = await s(); pruef(a.an.includes('runes'), 'Kronentafel', a) } else {
+    const a = await s(); pruef(a.auf.includes('auf') && a.warte === 10, 'Anfang', a); await p.waitForTimeout(1200); if (wie === 'tippen') await p.mouse.click(160, 200); else if (wie === 'zurueck') await p.evaluate(() => zurueck())
+    await p.waitForFunction(() => !document.querySelector('#karte').classList.contains('auf'), { timeout: 60000 }); await p.waitForTimeout(500); const c = await s(); pruef(c.warte === 0 && c.los === 'Weiter' && c.orte === (n % 60) + 10 && +c.held === n + 1 && c.dunkel === 5 - (n % 60) / 10 && c.neu.startsWith('ort'), 'Schluss', c)
+    if (wie === 'zurueck') await p.evaluate(() => zurueck()); else await p.click('#wahl .los') }
+  await p.waitForTimeout(400); const d = await s(); if (n % 60) pruef(d.an.includes('runes') && !d.an.includes('karte') && d.neu === 'geld', 'danach kommt die Rune', d); pruef(!errs.length, errs[0]); if (!ok) schlecht++; console.log(ok ? 'ok    ' : 'FEHLER', n, wie); await p.close() }
+await Promise.all([[[10, 'ganz'], [40, 'tippen']], [[20, 'tippen'], [50, 'zurueck'], [60, '']], [[30, 'zurueck'], [70, 'tippen']]].map(async l => { for (const [n, w] of l) await eins(n, w) })); await b.close(); console.log(schlecht ? 'FEHLER' : 'alles ok')

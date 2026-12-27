@@ -39,7 +39,7 @@ for n, sz, q in [('road', (1024, 3072), 80), ('ground', (2048, 1472), 76), ('pro
     if os.path.exists(OUT + n + '.png'): im = Image.open(OUT + n + '.png').convert('RGB').resize(sz, Image.LANCZOS); 
     else: continue
     if n.startswith('road'):  # Straße ruhiger und dunkler, damit Truppen und Gegner darauf hervortreten
-        from PIL import ImageFilter; im = im.filter(ImageFilter.UnsharpMask(1.6, 70, 2)); im = ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(.93)).enhance(.86)).enhance(.93)
+        from PIL import ImageFilter; im = im.filter(ImageFilter.UnsharpMask(1.6, 70, 2)); h, f, c = (1.12, 1.02, .9) if n == 'road-dorf' else (.93, .86, .93); im = ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(h)).enhance(f)).enhance(c)
     else: im = ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(1.1)).enhance(1.18)).enhance(1.04)
     im.save(DST + n + '.webp', quality=q, method=6)
 for n in ('damm', 'dorf', 'friedhof', 'mine', 'verlies', 'burg', 'wolken'):  # Horizontstreifen, durchsichtig

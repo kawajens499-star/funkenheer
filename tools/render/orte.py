@@ -37,6 +37,7 @@ def augen(o, col, st=9):
 # ── Sägemühle: Holzfällerbande ──
 HOLZ = dict(rot=0xc8261c, braun=0x7a4526)
 def dorf(k):
+    leer = k == 'o'; k = 'x' if leer else k # o = Stammträger, der seinen Stamm schon geworfen hat
     if k in ('g0', 'runner', 'spear'):
         o, a, arm = frisch('Rogue.glb', ['Rogue_Cape']); recolor(haut(o), frm=.42, to=.0, width=.12, sat=1.35, val=1.5); muetze(arm, {'g0': 0xc8261c, 'runner': 0xff9a12, 'spear': 0x8c2a1c}[k])
     else:
@@ -50,7 +51,7 @@ def dorf(k):
     if k == 'shield': bretter(arm, mat('planke', 0xb0703a, .7, col2=0x8a5026, noise=.3, noise_scale=4), mat('leiste', 0x5e3318, .7)); gear('axe_1handed.gltf', arm, 'handslot.r')
     if k == 'spear': speer(arm, 'haken', 0xe0202c)
     if k == 'brute': gear('axe_2handed.gltf', arm, 'handslot.r', scale=1.35)
-    if k == 'x': # Stammträger: der Stamm liegt quer vor der Brust
+    if k == 'x' and not leer: # Stammträger: der Stamm liegt quer vor der Brust
         g = leer_(arm, 'chest', (0, .02, .74), (0, 24, 10))
         for q in baumstamm(2.9, .36): q.parent = g
     return arm, a, o

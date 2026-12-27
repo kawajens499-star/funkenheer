@@ -545,7 +545,7 @@ export class Game {
         if (e.up === 0) this.emit('rise', e.x, e.f, 0); e.up = Math.min(1, e.up + dt * 2.2); e.awake = true; if (e.up < 1) continue
       }
       if (gone && e.kind === 'guard') { this.emit('guardDead', e.x, e.f, 0); this.zones.length = 0; if (this.eliteLoot) this.pickups.push({ x: e.x, f: e.f, reward: { troops: this.eliteLoot }, t: 0 }) }
-      if (gone) { this.kills++; if (this.kills % 100 === 0 && this.rune('ruf')) { const q = 3 + Math.round(this.count * .02); this.emit('ruf', this.x, this.dist, q); this.gain(q) } this.emit('kill', e.x, e.f, 0, e.kind === 'bes' && e.art !== this.level.place ? 'bes_' + e.art : e.kind); if (this.kills % CFG.feel.streakEvery === 0) this.emit('streak', e.x, e.f, this.kills) }
+      if (gone) { this.kills++; if (this.kills % 100 === 0 && this.rune('ruf')) { const q = 3 + Math.round(this.count * .02); this.emit('ruf', this.x, this.dist, q); this.gain(q) } this.emit('kill', e.x, e.f, 0, (e.kind === 'bes' && e.art !== this.level.place ? 'bes_' + e.art : e.kind) + (e.kind === 'bes' && e.art === 'dorf' && !e.mal ? '0' : '')); if (this.kills % CFG.feel.streakEvery === 0) this.emit('streak', e.x, e.f, this.kills) }
       else {
         const df = e.f - this.dist
         if (!e.awake && df < c.wake) e.awake = true

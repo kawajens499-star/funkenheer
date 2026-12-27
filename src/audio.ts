@@ -190,6 +190,13 @@ export class Sound {
       case 'warn': if (n === 2) { if (this.gate('fall', .3)) { this.duck(.75, .5); this.s('fall', { v: .4, rate: .9 * r(.05), pan, big: true }) } } else if (n === 1) this.s('hex', { v: .2, rate: 1.15, pan, big: true }); else if (n === 3) { this.s('warn', { v: .3, rate: r(.08), big: true }); this.s('brocken', { v: .3, rate: .55, big: true }) } else this.s('warn', { v: .42, rate: r(.08), big: true }); break // Brocken in der Luft, Hexer, Boss holt aus
       case 'gateBad': this.duck(.6, .2); this.s('gateBad', { v: .6, big: true }); break
       case 'sternWeg': this.s('kichern', { v: .4, big: true }); break // ein Gegner kichert, wenn ein Stern weg ist
+      // Neues Gebiet: Grollen, die Wolkendecke reißt auf, die Felder ploppen steigend auf, der Name schlägt ein
+      case 'beben': this.s('brocken', { v: .4, rate: .55, big: true }); this.s('brocken', { v: .5, rate: .65, at: .4, big: true }); this.s('fly', { v: .4, rate: .7, at: .35, big: true }); break
+      case 'aufriss': this.s('ignite', { v: .6, rate: .85, big: true }); this.s('horn', { v: .5, big: true }); this.bells([0, 4, 7, 12, 16, 19, 24], .09, .22, .1); break
+      case 'feld': this.s('plopp', { v: .3, rate: .85 + n * .06, big: true }); break
+      case 'topfklopf': this.s('clang', { v: .16, rate: .8 * r(.05), big: true }); break
+      case 'ertappt': this.s('kichern', { v: .45, big: true }); break
+      case 'stempel': this.s('land', { v: .6, big: true }); this.s('slam', { v: .3, rate: 1.15, big: true }); this.ruf('jubel', .5, 0, .15); break
       case 'ui': this.s('wood', { v: .28, rate: 1.5, big: true }); break
       case 'no': this.s('wood', { v: .3, rate: .8, big: true }); break
       case 'los': this.herbert('los', 0, .1); break

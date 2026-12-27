@@ -70,9 +70,50 @@ if JOB in ('road', 'preview'):
             for i in range(nx): q = j * (nx + 1) + i; f.append((q, q + 1, q + nx + 2, q + nx + 1))
         me = bpy.data.meshes.new('weg'); me.from_pydata(v, [], f); me.update(); [setattr(p, 'use_smooth', True) for p in me.polygons]; ROAD.append(link('weg', me, earth))
         peb = nmat('kiesel', [0x8c7a66, 0xb09b80, 0xd0bd9c], 2, .4, .8, .3)
-        for _ in range(420): x = W(-5.6, 5.6); y = W(-P / 2, P / 2); k = W(.04, .13) * (1.5 if abs(x) > 4.4 else 1); me = bevel_box(k * 2, k * 1.6, k, k * .3, 1, k * .2); wrap(lambda yy: ROAD.append(link('k', me, peb, (x, yy, .01), (0, 0, W(0, 6)))), y)
+        for _ in range(260): x = rnd.choice((-1, 1)) * W(4.9, 5.6) if rnd.random() < .7 else W(-4.4, 4.4); y = W(-P / 2, P / 2); k = W(.04, .13) * (1.5 if abs(x) > 4.4 else 1); me = bevel_box(k * 2, k * 1.6, k, k * .3, 1, k * .2); wrap(lambda yy: ROAD.append(link('k', me, peb, (x, yy, .01), (0, 0, W(0, 6)))), y)
         straw = mat('stroh', 0xe2c165, .8, col2=0xc79a45, noise_scale=2)
         for _ in range(520): x = rnd.choice((-1, 1)) * (5.6 - abs(rnd.gauss(0, 1.3))); y = W(-P / 2, P / 2); me = bevel_box(W(.15, .4), .025, .02, .005, 1); wrap(lambda yy: SCAT.append(link('s', me, straw, (x, yy, .03), (0, 0, W(0, 6)))), y)
+    if DORF: # Bohlenweg der Sägemühle: Bretter quer mit Nägeln, ausgetretene und gebrochene Stellen, Sägemehl, Hobelspäne, Baumscheiben im Boden
+        def brett(name, cols, sek):
+            m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree; A = n.nodes.new; L = n.links.new; b = n.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = .82
+            tc = A('ShaderNodeTexCoord'); oi = A('ShaderNodeObjectInfo'); mp = A('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (.55, 7, 3); L(tc.outputs['Object'], mp.inputs['Vector']); add = A('ShaderNodeVectorMath'); add.operation = 'ADD'; ml = A('ShaderNodeMath'); ml.operation = 'MULTIPLY'; ml.inputs[1].default_value = 73; L(oi.outputs['Random'], ml.inputs[0]); L(mp.outputs[0], add.inputs[0]); L(ml.outputs[0], add.inputs[1])
+            t = A('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 1.5; t.inputs['Detail'].default_value = 7; t.inputs['Distortion'].default_value = .7; L(add.outputs[0], t.inputs['Vector']); r = A('ShaderNodeValToRGB'); e = r.color_ramp.elements; e.new(.5)
+            for i, c in enumerate(cols): e[i].position = (.3, .5, .68)[i]; e[i].color = tuple(((c >> q & 255) / 255) ** 2.2 for q in (16, 8, 0)) + (1,)
+            L(t.outputs['Fac'], r.inputs[0]); h = A('ShaderNodeHueSaturation'); mr = A('ShaderNodeMapRange'); mr.inputs[3].default_value = .72; mr.inputs[4].default_value = 1.22; L(oi.outputs['Random'], mr.inputs[0]); L(mr.outputs[0], h.inputs['Value']); L(r.outputs[0], h.inputs['Color'])
+            v = periodic(m); t2 = A('ShaderNodeTexNoise'); t2.inputs['Scale'].default_value = .55; t2.inputs['Detail'].default_value = 9; t2.inputs['Roughness'].default_value = .68; L(v, t2.inputs['Vector']); q = A('ShaderNodeMapRange'); q.inputs[1].default_value = .565; q.inputs[2].default_value = .66; q.inputs[4].default_value = .8; L(t2.outputs['Fac'], q.inputs[0]) # Sägemehl liegt in Wehen darauf
+            mx = A('ShaderNodeMix'); mx.data_type = 'RGBA'; L(q.outputs[0], mx.inputs[0]); L(h.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = tuple(((sek >> z & 255) / 255) ** 2.2 for z in (16, 8, 0)) + (1,); L(mx.outputs[2], b.inputs['Base Color'])
+            bp = A('ShaderNodeBump'); bp.inputs['Strength'].default_value = .55; bp.inputs['Distance'].default_value = .05; L(t.outputs['Fac'], bp.inputs['Height']); L(bp.outputs[0], b.inputs['Normal']); return m
+        BR = brett('bohle', [0x5e3d24, 0x8f6238, 0xb98a52], 0xd9b271); ALT = brett('bohle2', [0x4b3a30, 0x7a6350, 0xa08a70], 0xd2ad72); nagel = mat('nagel', 0x3a3036, .4, metal=.7); LR = P / 2
+        def dazu(me, m, x, y, z, rot=(0, 0, 0), L=ROAD): wrap(lambda yy: L.append(link('b', me, m, (x, yy, z), rot)), y)
+        reihen = 54; d = P / reihen; loch = {9, 23, 38, 47}
+        for i in range(reihen):
+            y = -LR + (i + .5) * d; x = -4.7 + W(-.22, .1); ende = 4.7 + W(-.1, .22)
+            if i in loch: # ausgebrochene Stelle: nur Stummel am Rand, dazwischen Erde
+                for sx in (-1, 1): w = W(2.4, 3.9); me = bevel_box(w, d - .07, .16, .035, 2, .05); dazu(me, ALT, sx * (4.7 - w / 2), y, .015, (W(-.03, .03), W(-.03, .03), W(-.05, .05)))
+                continue
+            while x < ende - .05:
+                w = min(ende - x, W(2.4, 5.2)); w = ende - x if ende - x - w < 1.1 else w; me = bevel_box(w - .05, d - W(.05, .1), .16, .032, 2, .018); z = W(.0, .035); r = (W(-.035, .035), W(-.01, .01), W(-.012, .012)); dazu(me, rnd.choice((BR, BR, BR, ALT)), x + w / 2, y, z, r)
+                for nx in (x + .2, x + w - .2):
+                    for ny in (-.15, .15): bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=.042); q = bpy.data.meshes.new('n'); bm.to_mesh(q); bm.free(); dazu(q, nagel, nx + W(-.03, .03), y + ny, z + .08)
+                x += w
+        for sx in (-1, 1): # halbe Stämme fassen den Weg ein
+            y = -LR
+            while y < LR - .1:
+                l = min(LR - y, W(3.4, 5.4)); l = LR - y if LR - y - l < 1.6 else l; bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=18, radius1=.2, radius2=.18, depth=l - .1); bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'), verts=bm.verts); q = bpy.data.meshes.new('st'); bm.to_mesh(q); bm.free(); [setattr(p, 'use_smooth', True) for p in q.polygons]
+                dazu(q, ALT, sx * 4.98, y + l / 2, .06, (0, 0, math.pi / 2 + W(-.012, .012))); y += l
+        ring = [mat('ring_a', 0xe2b878, .8), mat('ring_b', 0xb98548, .8)]; rinde = mat('rinde', 0x4a3020, .95, col2=0x6e4a2e, noise=.4)
+        for i in range(34): # Baumscheiben: in den Löchern und am Rand
+            if i < 8: li = sorted(loch)[i // 2]; y = -LR + (li + .5) * d + W(-.05, .05); x = W(-.5, .1) if i % 2 else W(.3, .8); R = W(.17, .25)
+            else: y = W(-LR, LR); x = rnd.choice((-1, 1)) * W(5.2, 5.5); R = W(.12, .24)
+            tilt = (W(-.06, .06), W(-.06, .06), W(0, 6))
+            for k, (rr, m, zz) in enumerate([(1, rinde, 0), (.88, ring[0], .012), (.66, ring[1], .018), (.6, ring[0], .022), (.38, ring[1], .027), (.32, ring[0], .031), (.1, ring[1], .036)]): bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=R * rr, radius2=R * rr * .97, depth=.1); q = bpy.data.meshes.new('sch'); bm.to_mesh(q); bm.free(); dazu(q, m, x, y, .0 + zz, tilt)
+        span = mat('span', 0xf0cf8e, .8, col2=0xd9a659, noise_scale=2) # Hobelspäne: kleine gerollte Streifen
+        for i in range(330):
+            x = W(-5.5, 5.5) if i % 3 else rnd.choice((-1, 1)) * (4.6 - abs(rnd.gauss(0, .7))); y = W(-LR, LR); R = W(.035, .075); b = W(.03, .06); n = 9; v = []; f = []
+            for k in range(n + 1): a = k / n * W(3.5, 5.5); q = R * (1 - k / n * .35); v += [(math.cos(a) * q, -b, math.sin(a) * q + R), (math.cos(a) * q, b, math.sin(a) * q + R)]
+            for k in range(n): f.append((2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2))
+            q = bpy.data.meshes.new('sp'); q.from_pydata(v, [], f); dazu(q, span, x, y, .09 if abs(x) < 4.7 else .02, (W(-.3, .3), W(-.3, .3), W(0, 6.3)), SCAT)
+        leaves(70, -5.4, -4.2, .07, 1.5); leaves(70, 5.4, 4.2, .07, 1.5)
     n = 36
     for i in range(0 if DORF else n):
         y = -P / 2 + (i + .5) * P / n; x = -5.75 - W(0, .9)
