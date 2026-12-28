@@ -192,9 +192,20 @@ function begin() { if (game.phase !== 'ready' || $('#load')) return; game.start(
 const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { save.cur = vorne(); save.stufe = 0; store() } }
 /** Herbert sagt auf dem Startbild etwas: Sprechblase, dazu die Stimme. Reihenfolge wie h-hallo0 bis 3 */
 const HALLO = ['Tach. Ich bin der Herbert.', 'Hat jemand meinen Topf gesehen?', 'Fünf Minuten noch.', 'Riecht das hier nach Braten?']; let hallo = Math.floor(Math.random() * 4), blaseZeit = 0
+/** Nach einem Update begrüßt Herbert einmal mit der neuen Version */
+let neuSeit = ''
+try { const v = localStorage.getItem('funkenheer.ver'); if (v !== String(__V__)) { if (v || save.stars.length) neuSeit = `Frisch gebacken: Version ${__V__}!`; localStorage.setItem('funkenheer.ver', String(__V__)) } } catch { /* egal */ }
+/** Die App oder der Browser hat eine neue Version fertig geladen und legt den Neustart in window.neuDa ab. Gemeldet wird nur im Hauptmenü, nie mitten im Lauf */
+let neuZeit = 0
+function neueVersion() {
+  const W = window as unknown as { neuDa?: () => void }; if (!W.neuDa || neuZeit || !imMenue() || $('#setup').classList.contains('on')) return
+  const los = () => { clearTimeout(neuZeit); const f = W.neuDa; if (!f) return; delete W.neuDa; store(); tat('update', __V__); f() }
+  sheet('neuda', true); neuZeit = window.setTimeout(los, 4000); $('#neujetzt').onclick = () => { snd.play('ui'); los() }
+}
+Object.assign(window, { kannNeu: true }); addEventListener('neueversion', neueVersion)
 function plausch(laut: boolean) {
   const b = document.querySelector<HTMLElement>('.blase'); if (!b) return
-  hallo = (hallo + 1) % HALLO.length; b.textContent = HALLO[hallo]; b.hidden = true; b.style.marginBottom = ''; void b.offsetWidth; b.hidden = false; const zuHoch = $('#logo').getBoundingClientRect().bottom + 2 - ($('#squad').getBoundingClientRect().top + b.offsetTop); if (zuHoch > 0) b.style.marginBottom = `${-Math.round(zuHoch)}px`; clearTimeout(blaseZeit); blaseZeit = window.setTimeout(() => { b.hidden = true }, 3600); if (laut) snd.play('hallo', .3, hallo)
+  const frisch = neuSeit; neuSeit = ''; hallo = (hallo + 1) % HALLO.length; b.textContent = frisch || HALLO[hallo]; b.hidden = true; b.style.marginBottom = ''; void b.offsetWidth; b.hidden = false; const zuHoch = $('#logo').getBoundingClientRect().bottom + 2 - ($('#squad').getBoundingClientRect().top + b.offsetTop); if (zuHoch > 0) b.style.marginBottom = `${-Math.round(zuHoch)}px`; clearTimeout(blaseZeit); blaseZeit = window.setTimeout(() => { b.hidden = true }, 3600); if (laut) snd.play('hallo', .3, hallo)
   regen(PASST[hallo], laut)
 }
 /** Zu jedem Spruch die passende Regung: grüßt mit Zwinkern, sucht den Topf, reibt sich den Bauch, beißt in die Keule */
@@ -214,7 +225,7 @@ function vonSelbst() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) ruhig(); else if (imMenue()) { clearTimeout(regZeit); regZeit = window.setTimeout(vonSelbst, 2500) } })
 $('#squad').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-stufen]')) { snd.unlock(); snd.play('ui'); page0('stufen'); return } if ((e.target as HTMLElement).closest('.held')) { snd.unlock(); plausch(true) } })
-function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); view.stage = true; snd.leise(false); snd.musikstueck = 'lager'; setTimeout(() => { if (view.stage) plausch(false) }, 900) }
+function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); neueVersion(); view.stage = true; snd.leise(false); snd.musikstueck = 'lager'; setTimeout(() => { if (view.stage) plausch(false) }, 900) }
 /** Zwei Marschstücke wechseln sich von Ort zu Ort ab */
 const ortNr = () => Math.floor((save.cur - 1) / JE_ORT)
 // ── Aufträge ──
@@ -439,6 +450,7 @@ $('#again').addEventListener('click', () => { snd.unlock(); if (game.phase === '
 $('#heim').addEventListener('click', () => { snd.unlock(); snd.play('ui'); direkt = false; showNeu() })
 // Zurück-Taste in der App: schließt das Oberste. false = ganz oben, dann verlässt sie das Spiel
 Object.assign(window, { zurueck: () => {
+  if ($('#neuda').classList.contains('on')) return true
   const on = (id: string) => $('#' + id).classList.contains('on'); if (enth && on('karte')) { if (!enth.fertig) enthEnde(); else $('#wahl .los').click(); return }
   if (on('setup')) { if ($('#sicher').hidden && $('#laden').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { direkt = false; showNeu() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele') || on('stufen')) home(); else return false
   return true
@@ -447,7 +459,7 @@ const fpsEl = $('#fps'), showFps = () => { fpsEl.hidden = !save.fps }; showFps()
 // Einstellungen, im Lauf zugleich Pause
 const running = () => (game.phase === 'run' || game.phase === 'boss') && !view.stage
 function setup(on: boolean) {
-  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#holen').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); drag = null; if (run && on) tat('pause')
+  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#holen').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); if (!on) neueVersion(); drag = null; if (run && on) tat('pause')
 }
 const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })

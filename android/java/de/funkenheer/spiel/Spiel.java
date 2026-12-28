@@ -40,6 +40,7 @@ public final class Spiel extends Activity {
   }
   /** Vom Spiel aus erreichbar: öffnet das Teilen-Menü des Handys mit einem Text. Mehr kann die Seite nicht */
   private final class App {
+    @JavascriptInterface public void neustart() { main.post(Spiel.this::neustart); }
     @JavascriptInterface public void teilen(String text) {
       if (text == null || text.length() > 200000) return;
       main.post(() -> { if (!isDestroyed()) startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Spieldaten teilen")); });
@@ -53,7 +54,20 @@ public final class Spiel extends Activity {
   }
   private void check() {
     if (SystemClock.elapsedRealtime() - checked < 10 * 60000 && checked > 0) return; checked = SystemClock.elapsedRealtime();
-    new Thread(() -> { try { int v = up.fetch(); if (v > 0) main.post(() -> { if (!isDestroyed()) Toast.makeText(this, "Neue Version " + v + " geladen. Sie läuft ab dem nächsten Start.", Toast.LENGTH_LONG).show(); }); } catch (Exception e) { android.util.Log.i("Funkenheer", "Kein Update: " + e); } }, "update").start();
+    new Thread(() -> { try { int v = up.fetch(); if (v > 0) main.post(() -> melden(v, 0)); } catch (Exception e) { android.util.Log.i("Funkenheer", "Kein Update: " + e); } }, "update").start();
+  }
+  /** Sagt dem Spiel, dass eine neue Version bereitliegt. Es zeigt das im Hauptmenü und ruft dann neustart auf. Kennt es das noch nicht, gilt sie ab dem nächsten Start */
+  private void melden(int v, int n) {
+    if (web == null || isDestroyed()) return; WebView w = web;
+    w.evaluateJavascript("window.ready ? (window.App && App.neustart && window.kannNeu ? (window.neuDa = () => App.neustart(), dispatchEvent(new Event('neueversion')), 1) : 2) : 0", r -> {
+      if (w != web || isDestroyed() || "1".equals(r)) return;
+      if ("2".equals(r) || n >= 20) Toast.makeText(this, "Neue Version " + v + " geladen. Sie läuft ab dem nächsten Start.", Toast.LENGTH_LONG).show(); else main.postDelayed(() -> melden(v, n + 1), 3000);
+    });
+  }
+  /** Schließt die laufende Fassung und öffnet die neu geladene */
+  private void neustart() {
+    if (web == null || isDestroyed() || up.current() <= playing) return;
+    WebView w = web; setContentView(new View(this)); w.destroy(); start();
   }
   private void full() {
     if (Build.VERSION.SDK_INT >= 30) { getWindow().setDecorFitsSystemWindows(false); WindowInsetsController c = getWindow().getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); } }
