@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS laeufe (nr INTEGER PRIMARY KEY, zeit INTEGER NOT NULL, spieler TEXT NOT NULL, version INTEGER NOT NULL, daten TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS nach_zeit ON laeufe (zeit);
+CREATE INDEX IF NOT EXISTS nach_spieler ON laeufe (spieler);

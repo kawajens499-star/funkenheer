@@ -1,0 +1,10 @@
+// Holt die gesammelten Spieldaten und fasst zusammen.   node tools/daten.mjs [TAGE=7] [DATEI.json]   Mit DATEI statt Tagen, die auf .json endet: aus der Datei lesen
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'; import { konto, datenbank, frage } from './cf.mjs'
+const tage = +(process.argv[2] ?? 7), datei = process.argv[3]; let Z = []
+if (datei && existsSync(datei)) Z = JSON.parse(readFileSync(datei, 'utf8'))
+else { const acc = await konto(), db = await datenbank(acc), ab = Math.floor(Date.now() / 1000) - tage * 86400; let nr = 0; for (; ;) { const R = await frage(acc, db, 'SELECT * FROM laeufe WHERE zeit > ? AND nr > ? ORDER BY nr LIMIT 200', [ab, nr]); if (!R.length) break; Z.push(...R); nr = R.at(-1).nr } if (datei) writeFileSync(datei, JSON.stringify(Z)) }
+const P = {}; for (const z of Z) { let d; try { d = JSON.parse(z.daten) } catch { continue } const p = P[z.spieler] ??= { laeufe: new Map() }; p.zuletzt = z.zeit; p.name = String(d.name ?? '').slice(0, 12); p.stand = d.stand; p.bild = d.bild; for (const l of d.laeufe) if (l && Number.isInteger(l.i)) p.laeufe.set(l.i, l) }
+const alle = Object.values(P), J = {}; console.log(`${alle.length} Spieler, ${alle.reduce((s, p) => s + p.laeufe.size, 0)} Läufe in ${tage} Tagen`)
+for (const [id, p] of Object.entries(P)) { const L = [...p.laeufe.values()], st = p.stand?.stars ?? []; let d = 0; while (st[d]) d++; const w = L.filter(l => l.w === 1).length; console.log(`  ${id.slice(0, 6)} v${p.name} Stufe ${d + 1}, ${w}/${L.length} gewonnen, zuletzt ${new Date(p.zuletzt * 1000).toISOString().slice(0, 16)}`); for (const l of L) { const q = J[l.st === 9 ? 'Tag' : l.n] ??= { n: 0, w: 0, a: 0, s: new Set(), weg: [], fps: [], t: [] }; q.n++; q.s.add(id); if (l.w === 1) q.w++; else if (l.w === 2) q.a++; else q.weg.push(l.p); if (l.f?.[0]) q.fps.push(l.f[0]); q.t.push(l.t) } }
+const mitte = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : '-'
+for (const [n, q] of Object.entries(J)) console.log(`L${n}: ${q.w}/${q.n - q.a} gewonnen (${q.a} abgebrochen), ${q.s.size} Spieler, scheitert bei ${mitte(q.weg)} %, ${mitte(q.t)} s, ${mitte(q.fps)} Bilder/s`)

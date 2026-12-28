@@ -1,11 +1,12 @@
 import './style.css'
-declare const __V__: number // Versionsnummer aus app/version.json, eingesetzt beim Bauen
+declare const __V__: number, __N__: string // fortlaufende Nummer und angezeigter Name (24.0.0) aus app/version.json, eingesetzt beim Bauen
 import { wache } from './passt'
 import { rege, ruhig, type Regung } from './regung'
 import { CFG, META, RUNES, RUNEN_AB, HERZ_RUHE, TROOPS, TROOP_IDS, newMeta, runenPlatz, type Level, type Meta, type Reward, type RuneId, type TroopId, type PlaceId } from './config.ts'
 import { FELD, bau, levelFor, nachsicht, zaeher } from './hand.ts'
 import { ANZAHL, JE_ORT, ORTE, ortVon } from './feldzug.ts'
 import { grenzen, sterne } from './sterne.ts'
+import { erlaube, erlaubt, kannSenden, senden, zuFragen } from './senden.ts'
 import { lesen, sauber } from './stand.ts'
 import { ZIELE, fuellen, type Ziel } from './ziele.ts'
 import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen, urteil } from './protokoll.ts'
@@ -194,7 +195,7 @@ const vorne = () => done() + 1, nachVorne = () => { if (save.cur !== vorne()) { 
 const HALLO = ['Tach. Ich bin der Herbert.', 'Hat jemand meinen Topf gesehen?', 'Fünf Minuten noch.', 'Riecht das hier nach Braten?']; let hallo = Math.floor(Math.random() * 4), blaseZeit = 0
 /** Nach einem Update begrüßt Herbert einmal mit der neuen Version */
 let neuSeit = ''
-try { const v = localStorage.getItem('funkenheer.ver'); if (v !== String(__V__)) { if (v || save.stars.length) neuSeit = `Frisch gebacken: Version ${__V__}!`; localStorage.setItem('funkenheer.ver', String(__V__)) } } catch { /* egal */ }
+try { const v = localStorage.getItem('funkenheer.ver'); if (v !== String(__V__)) { if (v || save.stars.length) neuSeit = `Frisch gebacken: Version ${__N__}!`; localStorage.setItem('funkenheer.ver', String(__V__)) } } catch { /* egal */ }
 /** Die App oder der Browser hat eine neue Version fertig geladen und legt den Neustart in window.neuDa ab. Gemeldet wird nur im Hauptmenü, nie mitten im Lauf */
 let neuZeit = 0
 function neueVersion() {
@@ -202,6 +203,13 @@ function neueVersion() {
   const los = () => { clearTimeout(neuZeit); const f = W.neuDa; if (!f) return; delete W.neuDa; store(); tat('update', __V__); f() }
   sheet('neuda', true); neuZeit = window.setTimeout(los, 4000); $('#neujetzt').onclick = () => { snd.play('ui'); los() }
 }
+/** Läufe an den eigenen Speicher schicken, wenn der Spieler Ja gesagt hat */
+const schick = () => { const { ziele: _z, muted: _m, still: _s, ...stand } = save; void senden(__V__, __N__, stand) }
+/** Fragt einmal im Hauptmenü. Beide Antworten sind gleich leicht */
+const mitfrage = () => { if (!zuFragen() || !imMenue() || $('#neuda').classList.contains('on') || $('#setup').classList.contains('on')) return; sheet('mitfrage', true) }
+for (const [id, ja] of [['#mitja', true], ['#mitnein', false]] as const) $(id).addEventListener('click', () => { snd.unlock(); snd.play('ui'); erlaube(ja); sheet('mitfrage', false) })
+$('#mitsch').addEventListener('click', () => { erlaube(!erlaubt()); snd.unlock(); snd.play('ui'); drawSetup(); schick() })
+addEventListener('online', schick)
 Object.assign(window, { kannNeu: true }); addEventListener('neueversion', neueVersion)
 function plausch(laut: boolean) {
   const b = document.querySelector<HTMLElement>('.blase'); if (!b) return
@@ -225,7 +233,7 @@ function vonSelbst() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) ruhig(); else if (imMenue()) { clearTimeout(regZeit); regZeit = window.setTimeout(vonSelbst, 2500) } })
 $('#squad').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-stufen]')) { snd.unlock(); snd.play('ui'); page0('stufen'); return } if ((e.target as HTMLElement).closest('.held')) { snd.unlock(); plausch(true) } })
-function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); neueVersion(); view.stage = true; snd.leise(false); snd.musikstueck = 'lager'; setTimeout(() => { if (view.stage) plausch(false) }, 900) }
+function home() { tagLauf = false; nachVorne(); reset(); page0('menu'); neueVersion(); mitfrage(); schick(); view.stage = true; snd.leise(false); snd.musikstueck = 'lager'; setTimeout(() => { if (view.stage) plausch(false) }, 900) }
 /** Zwei Marschstücke wechseln sich von Ort zu Ort ab */
 const ortNr = () => Math.floor((save.cur - 1) / JE_ORT)
 // ── Aufträge ──
@@ -263,7 +271,7 @@ function finish() {
   const L0 = (Object.entries(game.lost) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0]; $('#tip').hidden = win ? tagLauf || stars > 2 : !L0; if (win) { const F = (Object.entries(game.fehler) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0], [zwei, drei] = grenzen(L); if (F) $('#tip').innerHTML = `<b>${stars < 2 ? `Zwei Sterne: höchstens ${zwei} Treffer` : `Drei Sterne: höchstens ${drei} Treffer`}</b>Am meisten getroffen: ${WHY[F[0]][0]}. ${WHY[F[0]][1]}` } if (!win && L0) $('#tip').innerHTML = `<b>${WHY[L0[0]][0]}: ${Math.round(L0[1])} Leute verloren</b>${WHY[L0[0]][1]}`
   if (!win && canBuy() && !tagLauf) { $('#tip').hidden = false; $('#tip').innerHTML = `<b>Du hast ${save.coins} Münzen</b>Tippe unten auf „Heer“ und mach deine Truppen stärker.` }
   $('#ez').innerHTML = melde.map(m => `<div>${m}</div>`).join(''); for (const b of document.querySelectorAll('#urteil button')) b.classList.remove('an')
-  $('#again').textContent = win ? 'Weiter' : 'Nochmal'; $('#toTroops').classList.toggle('neu', canBuy() || two); sheet('end', true); snd.musikstueck = null
+  schick(); $('#again').textContent = win ? 'Weiter' : 'Nochmal'; $('#toTroops').classList.toggle('neu', canBuy() || two); sheet('end', true); snd.musikstueck = null
 }
 const price = (l: number, list: number[]) => l >= META.maxLevel ? 0 : list[l - 1]
 const canBuy = () => (['camp', ...TROOP_IDS] as Wer[]).some(kann)
@@ -451,6 +459,7 @@ $('#heim').addEventListener('click', () => { snd.unlock(); snd.play('ui'); direk
 // Zurück-Taste in der App: schließt das Oberste. false = ganz oben, dann verlässt sie das Spiel
 Object.assign(window, { zurueck: () => {
   if ($('#neuda').classList.contains('on')) return true
+  if ($('#mitfrage').classList.contains('on')) return false
   const on = (id: string) => $('#' + id).classList.contains('on'); if (enth && on('karte')) { if (!enth.fertig) enthEnde(); else $('#wahl .los').click(); return }
   if (on('setup')) { if ($('#sicher').hidden && $('#laden').hidden) setup(false); else frage(false) } else if (on('runes')) return false; else if (on('end')) { direkt = false; showNeu() } else if (running()) setup(true); else if (on('trupp')) page0('lager'); else if (on('lager') || on('karte') || on('ziele') || on('stufen')) home(); else return false
   return true
@@ -459,9 +468,9 @@ const fpsEl = $('#fps'), showFps = () => { fpsEl.hidden = !save.fps }; showFps()
 // Einstellungen, im Lauf zugleich Pause
 const running = () => (game.phase === 'run' || game.phase === 'boss') && !view.stage
 function setup(on: boolean) {
-  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__V__}`; $('#ver').hidden = $('#holen').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); if (!on) neueVersion(); drag = null; if (run && on) tat('pause')
+  const run = running(); paused = on && run; if (run || !on) snd.leise(on); $('#st').textContent = run ? 'Pause' : 'Einstellungen'; $('#back').textContent = run ? 'Weiter' : 'Fertig'; $('#quit').hidden = $('#neustart').hidden = !run; $('#ver').textContent = `Version ${__N__}`; $('#mitsch').hidden = run || !kannSenden(); $('#ver').hidden = $('#holen').hidden = $('#daten').hidden = $('#vorn').hidden = run; frage(false); $('#daten span').textContent = anzahl() ? `${anzahl()} ${anzahl() === 1 ? 'Lauf' : 'Läufe'}` : 'noch keine'; drawSetup(); sheet('setup', on); if (!on) neueVersion(); drag = null; if (run && on) tat('pause')
 }
-const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } }
+const drawSetup = () => { for (const b of document.querySelectorAll<HTMLElement>('#setup [data-o]')) { const k = b.dataset.o as 'muted' | 'still' | 'fps', an = k === 'fps' ? save.fps : !save[k]; b.classList.toggle('an', an); b.setAttribute('aria-pressed', String(an)) } const m = $('#mitsch'); m.classList.toggle('an', erlaubt()); m.setAttribute('aria-pressed', String(erlaubt())) }
 $('#setup').addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-o]')?.dataset.o as 'muted' | 'still' | 'fps' | undefined; if (!k) return; save[k] = !save[k]; snd.unlock(); snd.setMuted(save.muted); showFps(); if (k === 'still') buzz(40); snd.play('ui'); store(); drawSetup() })
 $('#daten').addEventListener('click', async () => { if (!anzahl()) return; snd.play('ui'); const { ziele: _z, muted: _m, still: _s, ...stand } = save, w = await teilen(await packen(stand)); if (w) geteilt(); $('#daten span').textContent = w === 'kopiert' ? 'Kopiert, jetzt einfügen' : w ? 'Bereit' : 'Ging leider nicht' })
 $('#pause').addEventListener('click', () => { snd.play('ui'); setup(true) }); $('#gear').addEventListener('click', () => { snd.unlock(); snd.play('ui'); setup(true) }); $('#back').addEventListener('click', () => { snd.unlock(); setup(false) }); $('#neustart').addEventListener('click', () => { snd.unlock(); snd.play('ui'); tat('neustart', save.cur); reset(); begin() }); $('#quit').addEventListener('click', () => { snd.play('ui'); tat('aufgegeben', save.cur); home() })

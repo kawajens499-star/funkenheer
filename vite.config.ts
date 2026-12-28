@@ -17,4 +17,5 @@ const inline = (): Plugin => ({
     }
   },
 })
-export default defineConfig({ base: './', define: { __V__: JSON.parse(readFileSync(new URL('./app/version.json', import.meta.url), 'utf8')).v }, plugins: [inline()], build: { assetsInlineLimit: 1e7, cssCodeSplit: false, chunkSizeWarningLimit: 2000 } })
+const ver = JSON.parse(readFileSync(new URL('./app/version.json', import.meta.url), 'utf8'))
+export default defineConfig({ base: './', define: { __V__: ver.v, __N__: JSON.stringify(ver.name ?? ver.v + '.0.0') }, plugins: [inline()], build: { assetsInlineLimit: 1e7, cssCodeSplit: false, chunkSizeWarningLimit: 2000 } })

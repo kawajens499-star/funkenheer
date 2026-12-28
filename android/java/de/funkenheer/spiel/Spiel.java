@@ -28,7 +28,7 @@ public final class Spiel extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(HOME); }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-        String u = r.getUrl().toString(); if (u.startsWith("data:") || u.startsWith("blob:")) return null;
+        String u = r.getUrl().toString(); if (u.startsWith("data:") || u.startsWith("blob:") || (!Adresse.FERN.isEmpty() && u.startsWith(Adresse.FERN + "/"))) return null; // ins Netz darf das Spiel nur zum eigenen Speicher
         if (!u.equals(HOME)) return new WebResourceResponse("text/plain", "utf-8", 404, "Nicht da", null, new ByteArrayInputStream(new byte[0]));
         try { return new WebResourceResponse("text/html", "utf-8", playing > Adresse.VERSION ? up.open() : new GZIPInputStream(getAssets().open("spiel.bin"), 1 << 16)); }
         catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 500, "Fehler", null, new ByteArrayInputStream(new byte[0])); }
@@ -54,14 +54,14 @@ public final class Spiel extends Activity {
   }
   private void check() {
     if (SystemClock.elapsedRealtime() - checked < 10 * 60000 && checked > 0) return; checked = SystemClock.elapsedRealtime();
-    new Thread(() -> { try { int v = up.fetch(); if (v > 0) main.post(() -> melden(v, 0)); } catch (Exception e) { android.util.Log.i("Funkenheer", "Kein Update: " + e); } }, "update").start();
+    new Thread(() -> { try { int v = up.fetch(); if (v > 0) main.post(() -> melden(0)); } catch (Exception e) { android.util.Log.i("Funkenheer", "Kein Update: " + e); } }, "update").start();
   }
   /** Sagt dem Spiel, dass eine neue Version bereitliegt. Es zeigt das im Hauptmenü und ruft dann neustart auf. Kennt es das noch nicht, gilt sie ab dem nächsten Start */
-  private void melden(int v, int n) {
+  private void melden(int n) {
     if (web == null || isDestroyed()) return; WebView w = web;
     w.evaluateJavascript("window.ready ? (window.App && App.neustart && window.kannNeu ? (window.neuDa = () => App.neustart(), dispatchEvent(new Event('neueversion')), 1) : 2) : 0", r -> {
       if (w != web || isDestroyed() || "1".equals(r)) return;
-      if ("2".equals(r) || n >= 20) Toast.makeText(this, "Neue Version " + v + " geladen. Sie läuft ab dem nächsten Start.", Toast.LENGTH_LONG).show(); else main.postDelayed(() -> melden(v, n + 1), 3000);
+      if ("2".equals(r) || n >= 20) Toast.makeText(this, "Neue Version geladen. Sie läuft ab dem nächsten Start.", Toast.LENGTH_LONG).show(); else main.postDelayed(() -> melden(n + 1), 3000);
     });
   }
   /** Schließt die laufende Fassung und öffnet die neu geladene */

@@ -49,6 +49,9 @@ export function ende(g: Game, abbruch = false) {
 const raus = () => +(localStorage.getItem(RAUS) ?? 0)
 /** Läufe, die noch nicht geteilt wurden. Gibt es keine neuen, die letzten zehn */
 const neue = () => { const a = alle(), n = a.filter(l => (l.i ?? 0) > raus()); return n.length ? n : a.slice(-10) }
+/** Läufe nach Nummer i, fürs Senden */
+export const ungesendet = (i: number) => alle().filter(l => (l.i ?? 0) > i)
+export const taten = (): unknown[] => { try { return JSON.parse(localStorage.getItem(AKT) ?? '[]') } catch { return [] } }
 export const anzahl = () => neue().length
 export function geteilt() { const a = alle(); try { localStorage.setItem(RAUS, String(a[a.length - 1]?.i ?? 0)) } catch { /* egal */ } }
 /** Alles in einen Textblock packen, den man in den Chat einfügen kann */

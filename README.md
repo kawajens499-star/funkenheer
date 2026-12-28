@@ -14,16 +14,18 @@ Mittelalterlicher Armee-Runner fürs Handy im Hochformat. Three.js, TypeScript, 
 - Quellen und Lizenzen: `QUELLEN.md`.
 
 ## Neue Version auf die Handys bringen
-1. `node tools/version.mjs` baut das Spiel und legt `app/spiel-N.gz` und `app/version.json` an.
+1. `node tools/version.mjs gross|klein|fix` zählt den Namen hoch (`24.1.2` = groß.klein.fix), baut das Spiel und legt `app/spiel-N.gz` und `app/version.json` an.
 2. Committen und auf `main` pushen.
 
-Die App schaut beim Öffnen nach, lädt die neue Version im Hintergrund und startet sie beim nächsten Mal. Startet eine Version nicht, nimmt die App sie von selbst zurück. Dafür muss das Repo öffentlich sein.
+Die App schaut beim Öffnen nach, lädt die neue Version im Hintergrund und meldet sie im Hauptmenü und startet dann neu. Startet eine Version nicht, nimmt die App sie von selbst zurück. Dafür muss das Repo öffentlich sein.
 
 ## Android-App
 `tools/apk.sh BASISADRESSE AUSGABE.apk` baut die Hülle in `android/`. Nur nötig, wenn sich die Hülle selbst ändert. Der Signaturschlüssel liegt nicht im Repo.
 
 ## Spieldaten
-Einstellungen im Hauptmenü → „Spieldaten teilen“ packt alle noch nicht geteilten Läufe in einen Text, die letzten 14 mit Lenkspur, Torwahl und Verlustorten. Nichts wird von selbst verschickt. Auswerten: `node tools/spieldaten.ts DATEI`.
+Einstellungen im Hauptmenü → „Spieldaten teilen“ packt alle noch nicht geteilten Läufe in einen Text, die letzten 14 mit Lenkspur, Torwahl und Verlustorten. Auswerten: `node tools/spieldaten.ts DATEI`.
+
+Von selbst verschickt das Spiel nur etwas, wenn der Spieler die Frage beim ersten Start mit Ja beantwortet hat (`src/senden.ts`), und nur aus App und iPhone-Fassung. Ziel ist ein eigener Speicher bei Cloudflare (`speicher/`), der nur ablegen und löschen kann. Es liegt dort eine Zufallsnummer mit Läufen, Spielstand und Bildgröße, höchstens 180 Tage. Ausschalten in den Einstellungen löscht alles. Einrichten: `node tools/speicher.mjs`, ansehen: `node tools/daten.mjs TAGE`, prüfen: `node tests/senden.mjs PFAD_ZU_MINIFLARE`.
 
 ## Prüfen
 `node tests/stehen.ts LEVEL` prüft, dass Stehenbleiben nicht gewinnt, `node tests/seiten.mjs ORDNER` klickt alle Menüseiten durch.
