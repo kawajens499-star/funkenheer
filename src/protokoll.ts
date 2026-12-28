@@ -39,8 +39,6 @@ function genau(g: Game) {
 /** Was zwischen den Läufen passiert: Käufe, Truppwechsel, Neustart, Pause */
 const start = Date.now()
 export function tat(was: string, wert: string | number = '') { try { const a = JSON.parse(localStorage.getItem(AKT) ?? '[]'); a.push([Math.round(start / 6e4), Math.round((Date.now() - start) / 1000), was, wert]); localStorage.setItem(AKT, JSON.stringify(a.slice(-160))) } catch { /* egal */ } }
-/** Urteil zum letzten Lauf: -1 zu leicht, 0 gut, 1 zu schwer */
-export function urteil(u: number) { const a = alle(); if (a.length) { a[a.length - 1].u = u; try { localStorage.setItem(KEY, JSON.stringify(a)) } catch { /* egal */ } } }
 export function ereignis(e: string, g: Game, n: number) { if (L && e in kurz && L.e.length < 240) L.e.push(kurz[e], Math.round(g.time), Math.round(n) || 0) }
 export function ende(g: Game, abbruch = false) {
   if (!L) return; L.w3![1] = Math.round(L.w3![1]); const b = g.boss; Object.assign(L, { t: Math.round(g.time), w: abbruch ? 2 : g.phase === 'win' ? 1 : 0, c: g.count, p: Math.round(Math.min(1, g.dist / g.level.bossAt) * 100), b: b ? Math.round(b.hp / b.max * 100) : 100, l: Object.fromEntries(Object.entries(g.lost).map(([k, v]) => [k, Math.round(v!)])), f: [fpsN ? Math.round(fpsSum / fpsN) : 0, low === 999 ? 0 : low], r: ticks ? Math.round(moved / ticks * 100) : 0 })

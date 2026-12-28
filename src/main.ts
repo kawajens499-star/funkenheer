@@ -9,7 +9,7 @@ import { grenzen, sterne } from './sterne.ts'
 import { erlaube, erlaubt, kannSenden, senden, zuFragen } from './senden.ts'
 import { lesen, sauber } from './stand.ts'
 import { ZIELE, fuellen, type Ziel } from './ziele.ts'
-import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen, urteil } from './protokoll.ts'
+import { anfang, anzahl, ende, ereignis, geteilt, packen, takt, tat, teilen } from './protokoll.ts'
 import { Nebel, AUFRISS, WELLE, type Auf } from './nebel.ts'
 import karteUrl from './gfx/karte.webp'
 import orte from './karte.json'
@@ -270,7 +270,7 @@ function finish() {
   $('#loot').innerHTML = `<b>${ico('muenze')}+${coins}</b>${two ? 'Ab jetzt ziehen zwei Truppen mit' : mit && first ? `${mit} Überlebende ziehen mit ins nächste Level` : tagLauf && win ? `Bester Lauf heute: ${save.tag.best} Leute` : sk1 ? `Schädelstufe ${sk} geschafft` : ''}`
   const L0 = (Object.entries(game.lost) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0]; $('#tip').hidden = win ? tagLauf || stars > 2 : !L0; if (win) { const F = (Object.entries(game.fehler) as [Cause, number][]).sort((a, b) => b[1] - a[1])[0], [zwei, drei] = grenzen(L); if (F) $('#tip').innerHTML = `<b>${stars < 2 ? `Zwei Sterne: höchstens ${zwei} Treffer` : `Drei Sterne: höchstens ${drei} Treffer`}</b>Am meisten getroffen: ${WHY[F[0]][0]}. ${WHY[F[0]][1]}` } if (!win && L0) $('#tip').innerHTML = `<b>${WHY[L0[0]][0]}: ${Math.round(L0[1])} Leute verloren</b>${WHY[L0[0]][1]}`
   if (!win && canBuy() && !tagLauf) { $('#tip').hidden = false; $('#tip').innerHTML = `<b>Du hast ${save.coins} Münzen</b>Tippe unten auf „Heer“ und mach deine Truppen stärker.` }
-  $('#ez').innerHTML = melde.map(m => `<div>${m}</div>`).join(''); for (const b of document.querySelectorAll('#urteil button')) b.classList.remove('an')
+  $('#ez').innerHTML = melde.map(m => `<div>${m}</div>`).join('');
   schick(); $('#again').textContent = win ? 'Weiter' : 'Nochmal'; $('#toTroops').classList.toggle('neu', canBuy() || two); sheet('end', true); snd.musikstueck = null
 }
 const price = (l: number, list: number[]) => l >= META.maxLevel ? 0 : list[l - 1]
@@ -493,7 +493,6 @@ $('#ladejetzt').addEventListener('click', async () => {
   if (!geholt) { let v = f.value; if (!v.trim()) try { v = await navigator.clipboard.readText() } catch { /* nicht erlaubt: von Hand einfügen */ } if (v.trim()) await pruefe(v); else { $('#ladetext').textContent = 'Halte den Finger auf das Feld und tippe auf „Einfügen“.'; f.focus() } return }
   const { muted, still, fps } = save; Object.assign(save, leer(), geholt, { muted, still, fps }); geholt = null; save.ziele = []; fuellen(save.ziele, save.fertig); tat('geladen', done()); zweite(); store(); snd.play('upgrade'); setup(false); if (save.neu.length) showNeu(); else home()
 })
-$('#urteil').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; urteil(+b.dataset.u!); snd.play('ui'); for (const q of document.querySelectorAll('#urteil button')) q.classList.toggle('an', q === b) })
 
 // ── Steuerung: relativ zum Finger, an der Fahrbahnkante sofort umkehrbar ──
 let drag: { id: number; x: number } | null = null
