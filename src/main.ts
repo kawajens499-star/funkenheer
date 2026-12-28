@@ -264,7 +264,7 @@ function finish() {
   }
   if (win) zweite(); zahle(); store(); $('#end').classList.toggle('aus', !win)
   $('#et').textContent = !win ? 'Gefallen' : L.tor && !tagLauf ? 'Erobert!' : 'Sieg!'; tat(win ? 'sieg' : 'gefallen', tagLauf ? 'tag' : n)
-  $('#es').textContent = win ? `${game.count} Leute übrig${tagLauf ? '' : `, ${trefferText(game.patzer)}`}` : b ? b.kind === 'horde' ? `Nur noch ${Math.ceil(b.hp)} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
+  $('#es').textContent = win ? `${game.count === 1 ? 'Einer' : game.count + ' Leute'} übrig${tagLauf ? '' : `, ${trefferText(game.patzer)}`}` : b ? b.kind === 'horde' ? `Nur noch ${Math.ceil(b.hp)} Gegner` : `${b.name} hatte noch ${Math.ceil(b.hp / b.max * 100)} %` : `${Math.round(game.dist / L.bossAt * 100)} % geschafft`
   $('#stars').innerHTML = win && !tagLauf ? starRow(stars) : ''
   const two = first && done() === META.secondSlot, mit = win && !tagLauf && save.mit.n === n + 1 ? save.mit.k : 0
   $('#loot').innerHTML = `<b>${ico('muenze')}+${coins}</b>${two ? 'Ab jetzt ziehen zwei Truppen mit' : mit && first ? `${mit} Überlebende ziehen mit ins nächste Level` : tagLauf && win ? `Bester Lauf heute: ${save.tag.best} Leute` : sk1 ? `Schädelstufe ${sk} geschafft` : ''}`
