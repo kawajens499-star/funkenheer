@@ -1,6 +1,7 @@
 // Von Hand gebaute Level: jeder Schritt steht fest, die Zahlen richten sich nach der Armee, die man bis dahin haben sollte.
 // Aufbau: neue Gefahr harmlos zeigen → verschärfen → mit Gegnern mischen → prüfen. Nach jeder Prüfung kurz durchatmen.
 import type { EndKind, EnemyKind, HoldWave, Level, LevelEvent, Meta, MoodId, PanelDef, PlaceId, Reward } from './config.ts'
+import leicht from './leicht.json' with { type: 'json' }
 import haerte from './haerte.json' with { type: 'json' }
 import gemessen from './plan.json' with { type: 'json' }
 import { ANZAHL, grad, ortVon, typLv, zeile } from './feldzug.ts'
@@ -200,15 +201,19 @@ export function levelFor(n: number, stufe = 0, tag = false): Level {
   const i = tag ? n : (n - 1) % ANZAHL + 1, k = (haerte as Record<string, number>)[i] ?? .6, runde = tag ? 0 : Math.floor((n - i) / ANZAHL), t = stufe + runde * 1.5
   const L = handmade(bau(i), k * (1 + .22 * t)); return { ...L, n, horde: 1 + .22 * t, power: L.power * (1 + .12 * t), rough: L.rough * (1 + .12 * t) }
 }
-/** Wer stärker ausgebaut ist als für das Level gedacht, trifft auf zähere Gegner. Aufwerten lohnt trotzdem */
-/** serie = neue Level in Folge ohne Niederlage: ab dem dritten Sieg am Stück kommen stärkere Horden, höchstens um ein Drittel. Eine Niederlage halbiert das */
-/** Wer am selben Level hängt, bekommt ab der vierten Runde schwächere Horden: je Niederlage 10 % weniger, höchstens 40 % */
-export function nachsicht(L: Level, pech: number): Level {
-  const f = 1 - .1 * Math.min(4, Math.max(0, pech - 2))
+/** Schwächt alle Gegner eines Levels gleichmäßig ab: Stärke, Zahl, Verluste, Endgegner */
+export function milder(L: Level, f: number): Level {
   return f === 1 ? L : { ...L, power: L.power * f, horde: (L.horde ?? 1) * f, rough: L.rough * f, end: { ...L.end, hp: Math.round(L.end.hp * f) }, events: L.events.map(e => e.type === 'guard' || e.type === 'flee' ? { ...e, hp: Math.round(e.hp * f) } : e) }
 }
+/** Wer am selben Level hängt, bekommt schwächere Horden: je Niederlage 10 % weniger. Auf Schwer ab der dritten, höchstens 40 %, auf Leicht ab der zweiten, höchstens 50 % */
+/** Leicht: je Level gemessen, wie viel von der schweren Fassung übrig bleibt, damit auch gemütliche Spieler gut durchkommen */
+export const leichter = (L: Level, nr: number) => milder(L, (leicht as Record<string, number>)[nr > 100 ? nr : (nr - 1) % ANZAHL + 1] ?? .5)
+export const nachsicht = (L: Level, pech: number, leicht = false) => milder(L, 1 - .1 * Math.min(leicht ? 5 : 4, Math.max(0, pech - (leicht ? 1 : 2))))
+/** serie = neue Level in Folge ohne Niederlage: ab dem dritten Sieg am Stück kommen stärkere Horden, höchstens um ein Drittel. Eine Niederlage halbiert das */
 export const antrieb = (serie: number) => Math.min(6, Math.max(0, serie - 1)) * .055
-export function zaeher(L: Level, m: Meta, nr = L.n, serie = 0): Level {
-  const typ = 1 + .1 * (typLv(Math.max(1, nr)) - 1), own = m.squad.reduce((s, k) => s + 1 + .1 * (m.lv[k] - 1), 0) / m.squad.length, e = Math.max(0, own / typ - 1) * (nr < 7 ? 1.7 : 1.08) + antrieb(serie), k = 1 + Math.max(0, own / typ - 1) + antrieb(serie) * .5
+/** Wer stärker ausgebaut ist als für das Level gedacht, trifft auf zähere Gegner. Aufwerten lohnt trotzdem */
+/** pech = Niederlagen am Stück in diesem Level: jede nimmt ein Drittel des Aufschlags weg, damit Aufrüsten nach einer Niederlage immer hilft */
+export function zaeher(L: Level, m: Meta, nr = L.n, serie = 0, pech = 0): Level {
+  const typ = 1 + .1 * (typLv(Math.max(1, nr)) - 1), own = typ + (m.squad.reduce((s, k) => s + 1 + .1 * (m.lv[k] - 1), 0) / m.squad.length - typ) * Math.max(0, 1 - pech / 3), e = Math.max(0, own / typ - 1) * (nr < 7 ? 1.7 : 1.08) + antrieb(serie), k = 1 + Math.max(0, own / typ - 1) + antrieb(serie) * .5
   return k === 1 ? L : { ...L, power: L.power * k, horde: (L.horde ?? 1) * (1 + e), rough: L.rough * (1 + e), end: { ...L.end, hp: Math.round(L.end.hp * k) }, events: L.events.map(e => e.type === 'guard' || e.type === 'flee' ? { ...e, hp: Math.round(e.hp * k) } : e) }
 }
